@@ -68,7 +68,7 @@ func fixture(t testing.TB) (*discover.Finder, string) {
 		t.Fatalf("register workspace: %v", err)
 	}
 
-	pool := transport.NewPool(transport.Options{PerHost: 4, Total: 16})
+	pool := transport.NewPool(transport.Options{MaxConns: 4})
 	t.Cleanup(func() { pool.Close() })
 
 	return discover.New(plan.New(cat).WithLocals(ws), pool), root
@@ -236,7 +236,7 @@ func TestUnreachableHostIsReportedNotSilent(t *testing.T) {
 	if err := ws.Register("local", bad, specs.Local, cat); err != nil {
 		t.Fatalf("register workspace: %v", err)
 	}
-	pool := transport.NewPool(transport.Options{PerHost: 2, Total: 4, Retries: 0})
+	pool := transport.NewPool(transport.Options{MaxConns: 2, MetaAttempts: 1})
 	defer pool.Close()
 
 	f := discover.New(plan.New(cat).WithLocals(ws), pool)

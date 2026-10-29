@@ -50,7 +50,7 @@ func (fileDriver) Stat(_ context.Context, file string) (Entry, error) {
 	}, nil
 }
 
-func (fileDriver) Fetch(ctx context.Context, file string, w io.Writer) (int64, error) {
+func (fileDriver) Fetch(_ context.Context, file string, w io.Writer) (int64, error) {
 	f, err := os.Open(file)
 	if err != nil {
 		if errors.Is(err, os.ErrNotExist) {
@@ -59,21 +59,11 @@ func (fileDriver) Fetch(ctx context.Context, file string, w io.Writer) (int64, e
 		return 0, err
 	}
 	defer f.Close()
-	return io.Copy(w, &ctxReader{ctx: ctx, r: f})
+	return io.Copy(w, f)
 }
+
+// Abort is a no-op: local reads do not block on a remote peer, so there is
+// nothing to unblock.
+func (fileDriver) Abort() {}
 
 func (fileDriver) Close() error { return nil }
-
-// ctxReader aborts a copy when the context is cancelled. Local reads are fast
-// but a very large file on a slow volume should still respect a deadline.
-type ctxReader struct {
-	ctx context.Context
-	r   io.Reader
-}
-
-func (c *ctxReader) Read(p []byte) (int, error) {
-	if err := c.ctx.Err(); err != nil {
-		return 0, err
-	}
-	return c.r.Read(p)
-}

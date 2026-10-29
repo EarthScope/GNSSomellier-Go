@@ -23,6 +23,7 @@ import (
 	"github.com/EarthScope/gnssommelier/internal/app"
 	"github.com/EarthScope/gnssommelier/internal/discover"
 	"github.com/EarthScope/gnssommelier/internal/plan"
+	"github.com/EarthScope/gnssommelier/internal/transport"
 )
 
 const usage = `gnssommelier — IGS product discovery and download
@@ -91,32 +92,27 @@ func main() {
 // ---------------------------------------------------------------------------
 
 type commonFlags struct {
-	baseDir  string
-	specDir  string
-	perHost  int
-	total    int
-	timeout  time.Duration
-	cacheTTL time.Duration
-	retries  int
+	baseDir string
+	specDir string
+	tr      transport.Options
 }
 
 func (c *commonFlags) bind(fs *flag.FlagSet) {
 	fs.StringVar(&c.baseDir, "base-dir", os.Getenv("GNSSOMMELIER_BASE_DIR"),
 		"workspace root; enables local-first search and downloads")
 	fs.StringVar(&c.specDir, "spec-dir", "", "override specification directory")
-	fs.IntVar(&c.perHost, "per-host", 4, "max concurrent operations per server")
-	fs.IntVar(&c.total, "total", 32, "max concurrent operations overall")
-	fs.DurationVar(&c.timeout, "timeout", 60*time.Second, "per-operation timeout")
-	fs.DurationVar(&c.cacheTTL, "cache-ttl", 5*time.Minute, "directory listing cache lifetime")
-	fs.IntVar(&c.retries, "retries", 1, "extra attempts after a retryable failure")
+	fs.IntVar(&c.tr.MaxConns, "per-host", 4,
+		"max connections per server (2-4 for CDDIS; 6-8 tolerated by COD, WUM, GFZ)")
+	fs.DurationVar(&c.tr.DialTimeout, "dial-timeout", 20*time.Second, "connect, TLS and login timeout")
+	fs.DurationVar(&c.tr.MetaTimeout, "meta-timeout", 30*time.Second, "timeout for one listing or stat")
+	fs.DurationVar(&c.tr.StallTimeout, "stall-timeout", 60*time.Second,
+		"abandon a download after this long with no data (no total download limit)")
+	fs.DurationVar(&c.tr.CacheTTL, "cache-ttl", 5*time.Minute,
+		"directory listing cache lifetime; -1ns keeps listings for the whole run")
 }
 
 func (c *commonFlags) config() app.Config {
-	return app.Config{
-		BaseDir: c.baseDir, SpecDir: c.specDir,
-		PerHost: c.perHost, Total: c.total,
-		Timeout: c.timeout, CacheTTL: c.cacheTTL, Retries: c.retries,
-	}
+	return app.Config{BaseDir: c.baseDir, SpecDir: c.specDir, Transport: c.tr}
 }
 
 // parseArgs parses flags while accepting positional arguments in any position.

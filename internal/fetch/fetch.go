@@ -156,7 +156,7 @@ func (f *Fetcher) One(ctx context.Context, r discover.Result, sink string) Outco
 		status = Evicted
 	}
 
-	host, err := f.pool.Host(r.Host)
+	host, err := f.pool.Host(transport.Address(r.Host, r.Protocol))
 	if err != nil {
 		return Outcome{Result: r, Status: Failed, Err: err}
 	}

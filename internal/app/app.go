@@ -27,17 +27,9 @@ type Config struct {
 	BaseDir string
 	// Alias names the workspace root. Defaults to "local".
 	Alias string
-	// PerHost caps concurrent operations per server. Keep to 2-4 for CDDIS,
-	// which throttles anonymous FTPS; 6-8 is fine for COD, WUM and GFZ.
-	PerHost int
-	// Total caps concurrent operations across all servers.
-	Total int
-	// Timeout bounds a single listing or transfer.
-	Timeout time.Duration
-	// CacheTTL is how long a directory listing stays fresh.
-	CacheTTL time.Duration
-	// Retries is the number of extra attempts after a retryable failure.
-	Retries int
+	// Transport configures connection limits, timeouts and retries. Its zero
+	// value selects the defaults documented on transport.Options.
+	Transport transport.Options
 	// SpecDir overrides spec discovery.
 	SpecDir string
 }
@@ -90,13 +82,7 @@ func New(cfg Config) (*Client, error) {
 		}
 	}
 
-	pool := transport.NewPool(transport.Options{
-		PerHost:  cfg.PerHost,
-		Total:    cfg.Total,
-		Timeout:  cfg.Timeout,
-		CacheTTL: cfg.CacheTTL,
-		Retries:  cfg.Retries,
-	})
+	pool := transport.NewPool(cfg.Transport)
 
 	p := plan.New(cat)
 	if len(ws.Aliases()) > 0 {

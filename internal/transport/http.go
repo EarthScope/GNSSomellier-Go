@@ -173,4 +173,8 @@ func httpStatus(resp *http.Response, target string) error {
 	}
 }
 
+// Abort is a no-op: every request carries the operation's context, so
+// net/http already unblocks it on cancellation.
+func (d *httpDriver) Abort() {}
+
 func (d *httpDriver) Close() error { return nil }

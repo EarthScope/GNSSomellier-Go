@@ -68,7 +68,7 @@ func setup(t testing.TB, files map[string][]byte) rig {
 		t.Fatal(err)
 	}
 
-	pool := transport.NewPool(transport.Options{PerHost: 4, Total: 16, CacheTTL: -1})
+	pool := transport.NewPool(transport.Options{MaxConns: 4, NoListingCache: true})
 	t.Cleanup(func() { pool.Close() })
 
 	p := plan.New(cat).WithLocals(ws)

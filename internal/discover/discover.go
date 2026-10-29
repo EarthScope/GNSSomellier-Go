@@ -15,7 +15,6 @@ import (
 	"errors"
 	"fmt"
 	"path"
-	"runtime"
 	"sort"
 	"strings"
 	"sync"
@@ -103,17 +102,18 @@ type Report struct {
 func (r Report) Absent() bool { return len(r.Results) == 0 && len(r.Failures) == 0 }
 
 // Finder runs searches.
+//
+// It starts one goroutine per distinct directory and leaves every limit to the
+// transport: per-host slots bound what reaches each server, however many
+// directories a query fans out to.
 type Finder struct {
 	pool    *transport.Pool
 	planner *plan.Planner
-	// fanout caps concurrent listing goroutines. The transport pool bounds
-	// network concurrency; this bounds goroutines and memory.
-	fanout int
 }
 
 // New returns a Finder.
 func New(p *plan.Planner, pool *transport.Pool) *Finder {
-	return &Finder{pool: pool, planner: p, fanout: max(4*runtime.NumCPU(), 16)}
+	return &Finder{pool: pool, planner: p}
 }
 
 // Query describes a search.
@@ -122,18 +122,6 @@ type Query struct {
 	// Prefer ranks results without excluding any. Applied in order, so the
 	// first preference is the primary sort key.
 	Prefer []Preference
-	// Locals are workspace host addresses to search before remote centers.
-	Locals []LocalSource
-}
-
-// LocalSource is a workspace directory to search alongside remote centers.
-type LocalSource struct {
-	// ID is the workspace alias, reported as the result's center.
-	ID string
-	// Root is the base directory or bucket URI.
-	Root string
-	// Dir is the rendered directory beneath Root that holds this product.
-	Dir string
 }
 
 // Search plans the query, lists every planned directory once, and returns
@@ -159,12 +147,11 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	// gctx is cancelled as soon as Wait returns, so the completion check below
 	// must consult the caller's context, not this one.
 	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(f.fanout)
 
 	for _, grp := range groups {
 		grp := grp
 		g.Go(func() error {
-			host, err := f.pool.Host(grp.host)
+			host, err := f.pool.Host(transport.Address(grp.host, grp.protocol))
 			if err != nil {
 				mu.Lock()
 				failures = append(failures, Failure{
@@ -214,11 +201,12 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 // dirGroup collects every target that shares one host and directory, so the
 // directory is listed once no matter how many product variants point at it.
 type dirGroup struct {
-	host    string
-	dir     string
-	center  string
-	local   bool
-	targets []*plan.Target
+	host     string
+	protocol string
+	dir      string
+	center   string
+	local    bool
+	targets  []*plan.Target
 }
 
 func groupByDir(targets []plan.Target) []dirGroup {
@@ -236,11 +224,12 @@ func groupByDir(targets []plan.Target) []dirGroup {
 		}
 		index[key] = len(out)
 		out = append(out, dirGroup{
-			host:    t.Host(),
-			dir:     t.Dir,
-			center:  t.Offering.Center,
-			local:   t.Offering.Local,
-			targets: []*plan.Target{t},
+			host:     t.Host(),
+			protocol: t.Protocol(),
+			dir:      t.Dir,
+			center:   t.Offering.Center,
+			local:    t.Offering.Local,
+			targets:  []*plan.Target{t},
 		})
 	}
 	return out
