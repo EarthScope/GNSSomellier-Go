@@ -239,23 +239,41 @@ func TestCallKeepsValuesButNotCancellation(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		g := flight.New[string, string](0)
 		parent, cancel := context.WithCancel(context.WithValue(t.Context(), ctxKey{}, "trace-1"))
-		seen := make(chan string, 1)
+		callCtx := make(chan context.Context, 1)
 		release := make(chan struct{})
 
+		// The first caller must be the one that starts the call, so start it
+		// and let it reach fn before anyone else joins.
 		go g.Do(parent, "k", func(ctx context.Context) (string, error) {
-			seen <- ctx.Value(ctxKey{}).(string)
+			callCtx <- ctx
 			<-release
 			return "", nil
 		})
-		// A second waiter keeps the call alive after the first leaves.
-		go g.Do(t.Context(), "k", func(context.Context) (string, error) { return "", nil })
 		synctest.Wait()
-		if v := <-seen; v != "trace-1" {
-			t.Errorf("value = %q, want trace-1", v)
+		ctx := <-callCtx
+		if v, _ := ctx.Value(ctxKey{}).(string); v != "trace-1" {
+			t.Errorf("value = %q, want trace-1 carried from the first caller", v)
 		}
+
+		// A second waiter keeps the call alive after the first leaves.
+		joined := make(chan error, 1)
+		go func() {
+			_, err := g.Do(t.Context(), "k", func(context.Context) (string, error) {
+				t.Error("second caller started its own call instead of joining")
+				return "", nil
+			})
+			joined <- err
+		}()
+		synctest.Wait()
+
 		cancel()
 		synctest.Wait()
+		if ctx.Err() != nil {
+			t.Error("the first caller's cancellation reached the shared call")
+		}
 		close(release)
-		synctest.Wait()
+		if err := <-joined; err != nil {
+			t.Errorf("joined caller: %v", err)
+		}
 	})
 }

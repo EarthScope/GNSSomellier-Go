@@ -9,6 +9,7 @@ package app
 import (
 	"context"
 	"fmt"
+	"slices"
 	"time"
 
 	"github.com/EarthScope/gnssommelier/internal/bundle"
@@ -18,6 +19,7 @@ import (
 	"github.com/EarthScope/gnssommelier/internal/plan"
 	"github.com/EarthScope/gnssommelier/internal/transport"
 	"github.com/EarthScope/gnssommelier/internal/workspace"
+	"golang.org/x/sync/errgroup"
 )
 
 // Config configures a Client.
@@ -30,6 +32,10 @@ type Config struct {
 	// Transport configures connection limits, timeouts and retries. Its zero
 	// value selects the defaults documented on transport.Options.
 	Transport transport.Options
+	// StagingBytes caps the total size of downloads staged at once; zero
+	// selects fetch.DefaultStagingBytes. Size it below the task's ephemeral
+	// storage.
+	StagingBytes int64
 	// SpecDir overrides spec discovery.
 	SpecDir string
 }
@@ -94,10 +100,22 @@ func New(cfg Config) (*Client, error) {
 		Workspace: ws,
 		Planner:   p,
 		Finder:    discover.New(p, pool),
-		Fetcher:   fetch.New(pool, ws),
+		Fetcher:   fetch.New(pool, ws, cfg.StagingBytes),
 		Pool:      pool,
 		specs:     specs,
 	}, nil
+}
+
+// References reports whether any variant of product has field in its filename
+// template. The resolver uses it to skip a preference cascade over a field the
+// product does not have, which would repeat the same search once per value.
+func (c *Client) References(product, field string) bool {
+	for _, v := range c.Catalog.Variants(product) {
+		if slices.Contains(v.Filename.Fields(), field) {
+			return true
+		}
+	}
+	return false
 }
 
 // SpecDir reports where the specifications were loaded from.
@@ -114,10 +132,10 @@ func (c *Client) Search(ctx context.Context, q discover.Query) (discover.Report,
 // SearchRange runs the same query for every date from start to end inclusive,
 // stepping by step, and merges the reports.
 //
-// Dates are searched concurrently. The transport pool bounds the resulting
-// network concurrency, so a wide range does not translate into a burst of
-// connections per center — the Python implementation nests a date-level thread
-// pool inside a directory-level one with no shared budget.
+// At most eight dates are searched at once. That bounds goroutines and memory;
+// network politeness is the transport's per-host limit, however many dates are
+// in flight. Cancellation stops launching further dates, and in-flight searches
+// end through their context.
 func (c *Client) SearchRange(ctx context.Context, q discover.Query, start, end time.Time, step time.Duration) (discover.Report, error) {
 	if end.Before(start) {
 		return discover.Report{}, fmt.Errorf("end %s is before start %s",
@@ -126,47 +144,43 @@ func (c *Client) SearchRange(ctx context.Context, q discover.Query, start, end t
 	if step <= 0 {
 		step = 24 * time.Hour
 	}
-
 	var dates []time.Time
 	for d := start; !d.After(end); d = d.Add(step) {
 		dates = append(dates, d)
 	}
 
-	type slot struct {
-		rep discover.Report
-		err error
-	}
-	slots := make([]slot, len(dates))
-
-	sem := make(chan struct{}, 8)
-	done := make(chan int, len(dates))
+	reps := make([]discover.Report, len(dates))
+	errs := make([]error, len(dates))
+	var g errgroup.Group
+	g.SetLimit(8)
 	for i, d := range dates {
-		go func(i int, d time.Time) {
-			sem <- struct{}{}
-			defer func() { <-sem }()
+		if ctx.Err() != nil {
+			break
+		}
+		g.Go(func() error {
 			dq := q
 			dq.Date = d
-			slots[i].rep, slots[i].err = c.Finder.Search(ctx, dq)
-			done <- i
-		}(i, d)
+			reps[i], errs[i] = c.Finder.Search(ctx, dq)
+			return nil
+		})
 	}
-	for range dates {
-		<-done
+	_ = g.Wait()
+	if ctx.Err() != nil {
+		return discover.Report{}, context.Cause(ctx)
 	}
 
 	var out discover.Report
-	for i, s := range slots {
-		if s.err != nil {
-			// One unreachable day must not discard the rest of the range;
-			// record it as a failure and carry on.
+	for i := range dates {
+		if errs[i] != nil {
+			// One failed day must not discard the rest of the range.
 			out.Failures = append(out.Failures, discover.Failure{
-				Dir: dates[i].Format(time.DateOnly), Err: s.err,
+				Dir: dates[i].Format(time.DateOnly), Err: errs[i],
 			})
 			continue
 		}
-		out.Results = append(out.Results, s.rep.Results...)
-		out.Failures = append(out.Failures, s.rep.Failures...)
-		out.Listed += s.rep.Listed
+		out.Results = append(out.Results, reps[i].Results...)
+		out.Failures = append(out.Failures, reps[i].Failures...)
+		out.Listed += reps[i].Listed
 	}
 	discover.Rank(out.Results, q.Prefer)
 	return out, nil

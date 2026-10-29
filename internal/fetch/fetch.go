@@ -11,6 +11,14 @@
 //   - Decompression is likewise staged. Python decompresses in place and
 //     unlinks the source, so a crash mid-decompress can leave neither a valid
 //     archive nor a valid product.
+//
+// Concurrency is bounded by the resource that is actually scarce here: staging
+// disk. Each transfer reserves its expected size from a weighted semaphore
+// before it starts, so on Fargate's fixed ephemeral storage no combination of
+// concurrent dates and products can run the disk out. Network concurrency is the
+// transport's job. Concurrent requests for the same destination file are
+// collapsed into one transfer, and a file fetched once is not fetched again for
+// the life of the Fetcher.
 package fetch
 
 import (
@@ -22,13 +30,15 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
-	"sync"
+	"sync/atomic"
 
 	"github.com/EarthScope/gnssommelier/internal/discover"
+	"github.com/EarthScope/gnssommelier/internal/flight"
 	"github.com/EarthScope/gnssommelier/internal/lock"
 	"github.com/EarthScope/gnssommelier/internal/transport"
 	"github.com/EarthScope/gnssommelier/internal/workspace"
 	"golang.org/x/sync/errgroup"
+	"golang.org/x/sync/semaphore"
 )
 
 // Status describes what a fetch did.
@@ -60,6 +70,10 @@ type Outcome struct {
 	Decompressed bool
 	// Err explains a Failed or Skipped outcome.
 	Err error
+
+	// first marks the caller that performed the transfer, when several
+	// callers shared it. See Fetcher.One.
+	first *atomic.Bool
 }
 
 // OK reports whether the outcome left a usable file in the workspace.
@@ -67,68 +81,120 @@ func (o Outcome) OK() bool {
 	return o.Status == Cached || o.Status == Downloaded || o.Status == Evicted
 }
 
+// DefaultStagingBytes bounds the total size of transfers staged at once.
+const DefaultStagingBytes int64 = 2 << 30
+
+// unknownSize is reserved for a transfer whose size the server would not
+// report. It is a guess sized to the larger products (bias and clock files run
+// to tens of megabytes).
+const unknownSize int64 = 64 << 20
+
 // Fetcher downloads into a workspace.
 type Fetcher struct {
 	pool *transport.Pool
 	ws   *workspace.Workspace
-	// Parallel bounds concurrent fetches. The transport pool already limits
-	// per-host and total network concurrency; this bounds staging files.
-	Parallel int
+
+	staging    *semaphore.Weighted
+	maxStaging int64
+	inflight   *flight.Group[string, Outcome]
 }
 
-// New returns a Fetcher.
-func New(pool *transport.Pool, ws *workspace.Workspace) *Fetcher {
-	return &Fetcher{pool: pool, ws: ws, Parallel: 8}
+// New returns a Fetcher that stages at most stagingBytes at once. Zero selects
+// DefaultStagingBytes.
+func New(pool *transport.Pool, ws *workspace.Workspace, stagingBytes int64) *Fetcher {
+	if stagingBytes <= 0 {
+		stagingBytes = DefaultStagingBytes
+	}
+	return &Fetcher{
+		pool:       pool,
+		ws:         ws,
+		staging:    semaphore.NewWeighted(stagingBytes),
+		maxStaging: stagingBytes,
+		inflight:   flight.New[string, Outcome](flight.Forever),
+	}
 }
+
+// errNotUsable keeps an unsuccessful outcome out of the dedupe cache, so the
+// next request for the file tries again.
+var errNotUsable = errors.New("fetch did not produce a usable file")
 
 // All fetches every result into the named workspace, concurrently, preserving
-// input order in the returned outcomes.
+// input order in the returned outcomes. Each goroutine writes only its own
+// index, so no lock is needed.
 func (f *Fetcher) All(ctx context.Context, rs []discover.Result, sink string) ([]Outcome, error) {
 	out := make([]Outcome, len(rs))
-	var mu sync.Mutex
-
-	g, gctx := errgroup.WithContext(ctx)
-	g.SetLimit(max(f.Parallel, 1))
+	var g errgroup.Group
 	for i := range rs {
-		i := i
 		g.Go(func() error {
-			o := f.One(gctx, rs[i], sink)
-			mu.Lock()
-			out[i] = o
-			mu.Unlock()
+			out[i] = f.One(ctx, rs[i], sink)
 			return nil
 		})
 	}
-	if err := g.Wait(); err != nil {
-		return out, err
-	}
+	_ = g.Wait()
 	if err := ctx.Err(); err != nil {
-		return out, err
+		return out, context.Cause(ctx)
 	}
 	return out, nil
 }
 
 // One fetches a single result into the named workspace.
+//
+// Concurrent calls that resolve to the same destination file share one
+// transfer, and a successful fetch is remembered for the Fetcher's lifetime.
+// Exactly one caller sees the transfer's own outcome; every other caller,
+// concurrent or later, sees Cached with no bytes, so totals are not double
+// counted.
 func (f *Fetcher) One(ctx context.Context, r discover.Result, sink string) Outcome {
+	dest, root, relDir, fail := f.destination(r, sink)
+	if fail != nil {
+		return *fail
+	}
+	o, err := f.inflight.Do(ctx, dest, func(ctx context.Context) (Outcome, error) {
+		o := f.fetch(ctx, r, dest, root, relDir)
+		o.first = new(atomic.Bool)
+		if !o.OK() {
+			return o, errNotUsable
+		}
+		return o, nil
+	})
+	if err != nil && !errors.Is(err, errNotUsable) {
+		// This caller gave up waiting; the shared transfer may continue for
+		// others.
+		return Outcome{Result: r, Status: Failed, Err: err}
+	}
+	o.Result = r
+	if o.OK() && o.first != nil && !o.first.CompareAndSwap(false, true) {
+		o.Status, o.Bytes = Cached, 0
+	}
+	o.first = nil
+	return o
+}
+
+// destination resolves where r is stored in the named workspace.
+func (f *Fetcher) destination(r discover.Result, sink string) (dest string, root *workspace.Root, relDir string, fail *Outcome) {
 	root, ok := f.ws.Root(sink)
 	if !ok {
-		return Outcome{Result: r, Status: Failed,
+		return "", nil, "", &Outcome{Result: r, Status: Failed,
 			Err: fmt.Errorf("fetch: unknown workspace %q (known: %v)", sink, f.ws.Aliases())}
 	}
 	if r.Target() == nil {
-		return Outcome{Result: r, Status: Failed,
+		return "", nil, "", &Outcome{Result: r, Status: Failed,
 			Err: errors.New("fetch: result carries no plan target")}
 	}
-
-	destDir, ok := root.Path(r.Product, r.Target().Values)
+	relDir, ok = root.Dir(r.Product, r.Target().Values)
 	if !ok {
-		return Outcome{Result: r, Status: Failed,
+		return "", nil, "", &Outcome{Result: r, Status: Failed,
 			Err: fmt.Errorf("fetch: workspace %q does not store %s", sink, r.Product)}
 	}
-	if err := os.MkdirAll(destDir, 0o755); err != nil {
+	destDir, _ := root.Path(r.Product, r.Target().Values)
+	return filepath.Join(destDir, r.Filename), root, relDir, nil
+}
+
+// fetch performs one fetch into dest.
+func (f *Fetcher) fetch(ctx context.Context, r discover.Result, dest string, root *workspace.Root, relDir string) Outcome {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
 		return Outcome{Result: r, Status: Failed, Err: err}
 	}
-	dest := filepath.Join(destDir, r.Filename)
 
 	// A .gz source that has already been expanded is the file we want; the
 	// archive itself is not kept.
@@ -173,10 +239,25 @@ func (f *Fetcher) One(ctx context.Context, r discover.Result, sink string) Outco
 		}
 	}
 
+	// Reserve staging space for the transfer (and any decompression of it)
+	// before starting, so concurrent fetches cannot exhaust the disk.
+	weight := want
+	if weight <= 0 {
+		weight = unknownSize
+	}
+	weight = min(weight, f.maxStaging)
+	if err := f.staging.Acquire(ctx, weight); err != nil {
+		return Outcome{Result: r, Status: Failed, Err: context.Cause(ctx)}
+	}
+	defer f.staging.Release(weight)
+
 	n, err := f.download(ctx, host, remote, dest, want, r.Checksum)
 	if err != nil {
 		return Outcome{Result: r, Status: Failed, Err: err}
 	}
+	// The new file is in a workspace directory that may have been listed (and
+	// cached) earlier in the run; drop that listing so later searches see it.
+	defer f.invalidate(root, relDir)
 
 	if _, err := lock.WriteSidecar(dest, r.Product, host.URI(remote), ""); err != nil {
 		return Outcome{Result: r, Status: Failed, Path: dest, Bytes: n, Err: err}
@@ -194,8 +275,26 @@ func (f *Fetcher) One(ctx context.Context, r discover.Result, sink string) Outco
 		return Outcome{Result: r, Status: status, Path: plain, Bytes: n, Decompressed: true}
 	}
 
-	host.Invalidate(r.Dir)
 	return Outcome{Result: r, Status: status, Path: dest, Bytes: n}
+}
+
+// invalidate drops the sink workspace's cached listing of relDir.
+func (f *Fetcher) invalidate(root *workspace.Root, relDir string) {
+	if h, err := f.pool.Host(root.Base); err == nil {
+		h.Invalidate(relDir)
+	}
+}
+
+// stagingFile is a download destination the transport can rewind for a retry,
+// rather than appending a second attempt to the first one's partial data.
+type stagingFile struct{ *os.File }
+
+func (s stagingFile) Rewind() error {
+	if err := s.Truncate(0); err != nil {
+		return err
+	}
+	_, err := s.Seek(0, io.SeekStart)
+	return err
 }
 
 // checksumOK verifies a cached file against a center-declared checksum. An
@@ -221,7 +320,7 @@ func (f *Fetcher) download(ctx context.Context, host *transport.Host, remote, de
 		os.Remove(staged) // no-op after a successful rename
 	}()
 
-	n, err := host.Fetch(ctx, remote, tmp)
+	n, err := host.Fetch(ctx, remote, stagingFile{tmp})
 	if err != nil {
 		return 0, err
 	}

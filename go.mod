@@ -2,6 +2,8 @@ module github.com/EarthScope/gnssommelier
 
 go 1.25.0
 
+toolchain go1.25.9
+
 require (
 	github.com/jlaffaye/ftp v0.2.2
 	golang.org/x/sync v0.22.0

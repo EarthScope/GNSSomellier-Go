@@ -13,10 +13,8 @@ import (
 	"flag"
 	"fmt"
 	"os"
-	"os/signal"
 	"sort"
 	"strings"
-	"syscall"
 	"text/tabwriter"
 	"time"
 
@@ -33,6 +31,7 @@ usage: gnssommelier <command> [flags]
 commands:
   search     find products across analysis centers
   download   find products and fetch them into a workspace
+  mirror     keep a fetch set complete for a date or range (the scheduled job)
   centers    list configured analysis centers
   products   list known product types
   classify   parse a product filename into its metadata
@@ -47,20 +46,26 @@ func main() {
 		os.Exit(2)
 	}
 
-	// Ctrl-C cancels in flight work rather than killing mid-download; staging
-	// means a cancelled transfer leaves nothing behind.
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-
 	cmd := os.Args[1]
 	args := os.Args[2:]
+
+	// Interactive commands stop on the first Ctrl-C (zero grace); staging means
+	// a cancelled transfer leaves nothing behind. mirror builds its own
+	// lifecycle with a grace period.
+	interactive := func(run func(context.Context, []string) error) error {
+		lc, release := withSignals(0, 0)
+		defer release()
+		return run(lc.Work, args)
+	}
 
 	var err error
 	switch cmd {
 	case "search":
-		err = cmdSearch(ctx, args)
+		err = interactive(cmdSearch)
 	case "download":
-		err = cmdDownload(ctx, args)
+		err = interactive(cmdDownload)
+	case "mirror":
+		err = cmdMirror(args)
 	case "centers":
 		err = cmdCenters(args)
 	case "products":
@@ -78,7 +83,12 @@ func main() {
 	}
 
 	if err != nil {
-		if errors.Is(err, context.Canceled) {
+		var ee *exitError
+		switch {
+		case errors.As(err, &ee):
+			fmt.Fprintf(os.Stderr, "error: %v\n", ee.err)
+			os.Exit(ee.code)
+		case errors.Is(err, app.ErrShutdown), errors.Is(err, context.Canceled):
 			fmt.Fprintln(os.Stderr, "cancelled")
 			os.Exit(130)
 		}

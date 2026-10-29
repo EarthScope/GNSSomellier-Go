@@ -6,6 +6,7 @@ import (
 	"context"
 	"os"
 	"path/filepath"
+	"sync"
 	"testing"
 	"time"
 
@@ -36,7 +37,14 @@ type rig struct {
 	fetcher *fetch.Fetcher
 	source  string
 	sink    string
+	pool    *transport.Pool
+	ws      *workspace.Workspace
 }
+
+// nextRun returns a Fetcher with no memory of this one's fetches, as a later
+// run would have. Within one run a Fetcher deliberately trusts what it has
+// already fetched; the on-disk cache checks are what carry across runs.
+func (r rig) nextRun() *fetch.Fetcher { return fetch.New(r.pool, r.ws, 0) }
 
 func setup(t testing.TB, files map[string][]byte) rig {
 	t.Helper()
@@ -74,9 +82,11 @@ func setup(t testing.TB, files map[string][]byte) rig {
 	p := plan.New(cat).WithLocals(ws)
 	return rig{
 		finder:  discover.New(p, pool),
-		fetcher: fetch.New(pool, ws),
+		fetcher: fetch.New(pool, ws, 0),
 		source:  source,
 		sink:    sink,
+		pool:    pool,
+		ws:      ws,
 	}
 }
 
@@ -157,7 +167,7 @@ func TestSecondFetchIsCached(t *testing.T) {
 	if out := r.fetcher.One(context.Background(), found[0], "sink"); !out.OK() {
 		t.Fatalf("first fetch failed: %v", out.Err)
 	}
-	out := r.fetcher.One(context.Background(), found[0], "sink")
+	out := r.nextRun().One(context.Background(), found[0], "sink")
 	if out.Status != fetch.Cached {
 		t.Errorf("status = %s, want cached", out.Status)
 	}
@@ -180,7 +190,7 @@ func TestCorruptCacheIsEvicted(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	out := r.fetcher.One(context.Background(), found[0], "sink")
+	out := r.nextRun().One(context.Background(), found[0], "sink")
 	if out.Status != fetch.Evicted {
 		t.Errorf("status = %s, want evicted", out.Status)
 	}
@@ -239,7 +249,7 @@ func TestAlreadyExpandedGzipIsCached(t *testing.T) {
 	if out := r.fetcher.One(context.Background(), found[0], "sink"); !out.OK() {
 		t.Fatalf("first fetch failed: %v", out.Err)
 	}
-	out := r.fetcher.One(context.Background(), found[0], "sink")
+	out := r.nextRun().One(context.Background(), found[0], "sink")
 	if out.Status != fetch.Cached {
 		t.Errorf("status = %s, want cached", out.Status)
 	}
@@ -317,6 +327,108 @@ func TestAllPreservesOrder(t *testing.T) {
 		if outs[i].Result.Filename != found[i].Filename {
 			t.Errorf("outcome %d is for %s, want %s",
 				i, outs[i].Result.Filename, found[i].Filename)
+		}
+	}
+}
+
+// sourceBytes reports how many bytes the source host has served.
+func (r rig) sourceBytes(t *testing.T) int64 {
+	t.Helper()
+	h, err := r.pool.Host(r.source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return h.Stats().Bytes
+}
+
+// Two dates in a backfill that need the same file (an ANTEX table, say) must
+// transfer it once, and only one of them may report the transfer.
+func TestConcurrentRequestsForOneFileShareATransfer(t *testing.T) {
+	r := setup(t, map[string][]byte{orbitName: payload})
+	found := r.find(t)
+
+	const n = 8
+	outs := make([]fetch.Outcome, n)
+	var wg sync.WaitGroup
+	for i := range n {
+		wg.Go(func() { outs[i] = r.fetcher.One(context.Background(), found[0], "sink") })
+	}
+	wg.Wait()
+
+	var downloaded int
+	var bytes int64
+	for _, o := range outs {
+		if !o.OK() {
+			t.Fatalf("outcome failed: %v", o.Err)
+		}
+		if o.Status == fetch.Downloaded {
+			downloaded++
+		}
+		bytes += o.Bytes
+	}
+	if downloaded != 1 {
+		t.Errorf("%d outcomes report the download, want exactly 1", downloaded)
+	}
+	if bytes != int64(len(payload)) {
+		t.Errorf("outcomes sum to %d bytes, want %d (no double counting)", bytes, len(payload))
+	}
+	if got := r.sourceBytes(t); got != int64(len(payload)) {
+		t.Errorf("source served %d bytes, want one transfer of %d", got, len(payload))
+	}
+}
+
+func TestLaterRequestInARunDoesNotTouchTheSource(t *testing.T) {
+	r := setup(t, map[string][]byte{orbitName: payload})
+	found := r.find(t)
+	if o := r.fetcher.One(context.Background(), found[0], "sink"); o.Status != fetch.Downloaded {
+		t.Fatalf("first: %s %v", o.Status, o.Err)
+	}
+	before := r.sourceBytes(t)
+	for range 3 {
+		if o := r.fetcher.One(context.Background(), found[0], "sink"); o.Status != fetch.Cached || o.Bytes != 0 {
+			t.Errorf("repeat: status %s, %d bytes", o.Status, o.Bytes)
+		}
+	}
+	if got := r.sourceBytes(t); got != before {
+		t.Errorf("repeats transferred %d more bytes", got-before)
+	}
+}
+
+// A failed fetch must not be remembered, or one transient error would make the
+// file unobtainable for the rest of the run.
+func TestFailureIsNotMemoized(t *testing.T) {
+	r := setup(t, map[string][]byte{orbitName: payload})
+	found := r.find(t)
+	src := filepath.Join(r.source, relDir, orbitName)
+	if err := os.Rename(src, src+".away"); err != nil {
+		t.Fatal(err)
+	}
+	if o := r.fetcher.One(context.Background(), found[0], "sink"); o.OK() {
+		t.Fatalf("fetch of a missing source succeeded: %s", o.Status)
+	}
+	if err := os.Rename(src+".away", src); err != nil {
+		t.Fatal(err)
+	}
+	if o := r.fetcher.One(context.Background(), found[0], "sink"); o.Status != fetch.Downloaded {
+		t.Errorf("after the source returned: %s %v", o.Status, o.Err)
+	}
+}
+
+func TestStagingBudgetIsReleased(t *testing.T) {
+	// A budget smaller than one file still admits it (weights are capped at
+	// the budget), and must be released afterwards or the next fetch blocks.
+	r := setup(t, map[string][]byte{
+		"COD0OPSFIN_20250150000_01D_05M_ORB.SP3": payload,
+		"WUM0MGXRAP_20250150000_01D_05M_ORB.SP3": payload,
+		"GFZ0MGXRAP_20250150000_01D_05M_ORB.SP3": payload,
+	})
+	found := r.find(t)
+	f := fetch.New(r.pool, r.ws, 4)
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	for _, res := range found {
+		if o := f.One(ctx, res, "sink"); !o.OK() {
+			t.Fatalf("%s: %s %v", res.Filename, o.Status, o.Err)
 		}
 	}
 }
