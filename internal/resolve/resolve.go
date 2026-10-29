@@ -73,6 +73,11 @@ type Config struct {
 	// otherwise every step would repeat the same search. Nil means "always".
 	References func(product, field string) bool
 
+	// DryRun finds every dependency and reports where it would come from, but
+	// downloads nothing and records no manifest. It still takes block leases,
+	// so concurrent dry runs divide a range the same way real runs do.
+	DryRun bool
+
 	// Owner identifies this task in leases.
 	Owner string
 	// DatesInFlight bounds dates resolved concurrently within a block.
@@ -302,6 +307,10 @@ func (r *Resolver) runDate(ctx context.Context, date time.Time) DateResult {
 	if res.Status != Complete {
 		return res
 	}
+	if r.cfg.DryRun {
+		res.Status = Resolved
+		return res
+	}
 
 	// Last check before recording: a block whose lease was lost must not
 	// record dates another task now owns.
@@ -396,6 +405,11 @@ func (r *Resolver) resolveDep(ctx context.Context, idx int, date time.Time) Item
 			continue
 		}
 		res := rep.Results[0]
+		if r.cfg.DryRun {
+			item.Status, item.Source = ItemRemote, "remote"
+			item.URI, item.Values, item.Size = res.URI(), res.Values, res.Size
+			return item
+		}
 		out := r.cfg.Fetch.One(ctx, res, r.cfg.Sink)
 		item.Source, item.URI, item.Values = "remote", res.URI(), res.Values
 		if !out.OK() {

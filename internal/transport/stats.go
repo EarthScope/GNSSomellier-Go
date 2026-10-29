@@ -12,6 +12,7 @@ type hostCounters struct {
 	dialFailures atomic.Int64
 	reuses       atomic.Int64
 	expired      atomic.Int64
+	listings     atomic.Int64
 	retries      atomic.Int64
 	stalls       atomic.Int64
 	aborts       atomic.Int64
@@ -27,6 +28,10 @@ type HostStats struct {
 	Dials, DialFailures, Reuses int64
 	// Expired counts pooled connections discarded for idling past IdleTTL.
 	Expired int64
+	// Listings counts directory listings sent to the server, retries included.
+	// Requests answered from the cache, shared with a concurrent caller, or
+	// refused before reaching the server (open circuit, failed dial) are not.
+	Listings int64
 	// Retries counts attempts after the first; Stalls counts transfers ended by
 	// the watchdog; Aborts counts operations interrupted mid-flight.
 	Retries, Stalls, Aborts int64
@@ -47,6 +52,7 @@ func (h *Host) Stats() HostStats {
 		DialFailures: c.dialFailures.Load(),
 		Reuses:       c.reuses.Load(),
 		Expired:      c.expired.Load(),
+		Listings:     c.listings.Load(),
 		Retries:      c.retries.Load(),
 		Stalls:       c.stalls.Load(),
 		Aborts:       c.aborts.Load(),

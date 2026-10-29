@@ -44,6 +44,8 @@ func cmdMirror(args []string) error {
 		leaseTTL      = fs.Duration("lease-ttl", 30*time.Minute, "block lease lifetime without renewal")
 		stagingBytes  = fs.Int64("staging-bytes", 0, "max bytes of downloads staged at once (0: 2 GiB)")
 		verbose       = fs.Bool("v", false, "debug logging")
+		dryRun        = fs.Bool("dry-run", false, "find every product and report its source; download nothing")
+		asJSON        = fs.Bool("json", false, "write the full per-date report as JSON instead of a table")
 	)
 	common.bind(fs)
 	fs.Usage = func() {
@@ -121,6 +123,7 @@ func cmdMirror(args []string) error {
 		References:    client.References,
 		Owner:         owner(),
 		DatesInFlight: *datesInFlight,
+		DryRun:        *dryRun,
 		LeaseTTL:      *leaseTTL,
 		Log:           log,
 	})
@@ -136,7 +139,13 @@ func cmdMirror(args []string) error {
 		"end", last.Format(time.DateOnly), "base", root.Base)
 	rep := r.Run(lc.Claim, lc.Work, first, last)
 
-	printMirror(rep)
+	if *asJSON {
+		if err := writeJSON(os.Stdout, mirrorJSON(rep)); err != nil {
+			return fail(err)
+		}
+	} else {
+		printMirror(rep)
+	}
 	logSummary(log, rep, client, time.Since(began))
 	return mirrorExit(rep)
 }
@@ -209,6 +218,48 @@ func mirrorExit(rep resolve.Report) error {
 	return nil
 }
 
+// mirrorJSON is the machine-readable report: every date, and for each
+// dependency where it came from.
+func mirrorJSON(rep resolve.Report) any {
+	type item struct {
+		Product string `json:"product"`
+		Status  string `json:"status"`
+		Source  string `json:"source,omitempty"`
+		URI     string `json:"uri,omitempty"`
+		Path    string `json:"path,omitempty"`
+		Size    int64  `json:"size,omitempty"`
+		Bytes   int64  `json:"bytes,omitempty"`
+		Err     string `json:"error,omitempty"`
+	}
+	type date struct {
+		Date   string `json:"date"`
+		Status string `json:"status"`
+		Err    string `json:"error,omitempty"`
+		Items  []item `json:"items"`
+	}
+	errText := func(err error) string {
+		if err == nil {
+			return ""
+		}
+		return err.Error()
+	}
+	out := struct {
+		Dates   []date `json:"dates"`
+		Stopped string `json:"stopped,omitempty"`
+	}{Stopped: errText(rep.Stopped), Dates: []date{}}
+	for _, d := range rep.Dates {
+		jd := date{Date: d.Date.Format(time.DateOnly), Status: string(d.Status), Err: errText(d.Err), Items: []item{}}
+		for _, it := range d.Items {
+			jd.Items = append(jd.Items, item{
+				Product: it.Product, Status: string(it.Status), Source: it.Source,
+				URI: it.URI, Path: it.Path, Size: it.Size, Bytes: it.Bytes, Err: errText(it.Err),
+			})
+		}
+		out.Dates = append(out.Dates, jd)
+	}
+	return out
+}
+
 func printMirror(rep resolve.Report) {
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "DATE\tSTATUS\tDETAIL")
@@ -241,7 +292,7 @@ func dateDetail(d resolve.DateResult) string {
 // chart on.
 func logSummary(log *slog.Logger, rep resolve.Report, client *app.Client, elapsed time.Duration) {
 	statuses := []resolve.Status{
-		resolve.Complete, resolve.AlreadyComplete, resolve.Missing, resolve.Unreachable,
+		resolve.Complete, resolve.AlreadyComplete, resolve.Resolved, resolve.Missing, resolve.Unreachable,
 		resolve.Failed, resolve.Held, resolve.Cancelled, resolve.NotStarted,
 	}
 	counts := make([]any, 0, 2*len(statuses))
@@ -256,6 +307,7 @@ func logSummary(log *slog.Logger, rep resolve.Report, client *app.Client, elapse
 		}
 		hosts = append(hosts, slog.Group(h.Addr,
 			"dials", h.Dials, "dial_failures", h.DialFailures, "reuses", h.Reuses,
+			"listings", h.Listings,
 			"retries", h.Retries, "stalls", h.Stalls, "aborts", h.Aborts,
 			"checkout_wait_ms", h.CheckoutWait.Milliseconds(), "bytes", h.Bytes,
 			"circuit_open", h.CircuitOpen))

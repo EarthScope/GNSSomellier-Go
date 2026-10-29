@@ -50,6 +50,8 @@ const (
 	Complete Status = "complete"
 	// AlreadyComplete: a valid manifest showed nothing to do.
 	AlreadyComplete Status = "already-complete"
+	// Resolved: a dry run found every required product.
+	Resolved Status = "resolved"
 	// Missing: a required product was not found, and every source answered.
 	Missing Status = "missing"
 	// Unreachable: a required product was not found, and some sources could
@@ -72,6 +74,7 @@ type ItemStatus string
 const (
 	ItemLocal       ItemStatus = "workspace"
 	ItemFetched     ItemStatus = "fetched"
+	ItemRemote      ItemStatus = "remote" // found, not fetched (dry run)
 	ItemMissing     ItemStatus = "missing"
 	ItemUnreachable ItemStatus = "unreachable"
 	ItemFailed      ItemStatus = "failed"

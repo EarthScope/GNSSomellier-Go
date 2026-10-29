@@ -436,6 +436,9 @@ func (h *Host) List(ctx context.Context, dir string) ([]Entry, error) {
 	return h.listings.Do(ctx, full, func(ctx context.Context) ([]Entry, error) {
 		var out []Entry
 		err := h.do(ctx, Meta, h.opts.MetaAttempts, func(ctx context.Context, d Driver, _ *watchdog) error {
+			// Counted here, on a live connection, so that a listing refused by
+			// an open circuit or a failed dial is not counted as one sent.
+			h.stats.listings.Add(1)
 			var err error
 			out, err = d.List(ctx, full)
 			return err

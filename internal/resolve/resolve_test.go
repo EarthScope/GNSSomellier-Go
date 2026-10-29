@@ -576,3 +576,30 @@ func TestWorkCancellationReleasesLeaseImmediately(t *testing.T) {
 		}
 	})
 }
+
+func TestDryRunFindsButFetchesAndRecordsNothing(t *testing.T) {
+	h := newHarness(t, everyCenter("COD"))
+	set := testSet([]string{"COD"}, "ORBIT", "CLOCK")
+	rep := run(h.resolver(t, set, func(c *Config) { c.DryRun = true }), week2349, week2349.AddDate(0, 0, 2))
+
+	if n := rep.Count(Resolved); n != 3 {
+		t.Errorf("resolved dates = %d, want 3", n)
+	}
+	for _, d := range rep.Dates {
+		for _, it := range d.Items {
+			if it.Status != ItemRemote || it.URI == "" {
+				t.Errorf("%s %s: %s %q, want remote with a source", d.Date.Format(time.DateOnly), it.Product, it.Status, it.URI)
+			}
+		}
+		if m, _ := h.mans.Load("test", d.Date); m != nil {
+			t.Errorf("%s: dry run wrote a manifest", d.Date.Format(time.DateOnly))
+		}
+	}
+	if n := len(h.fetch.fetches()); n != 0 {
+		t.Errorf("dry run fetched %d files", n)
+	}
+	// A real run afterwards still does the work.
+	if n := run(h.resolver(t, set), week2349, week2349).Count(Complete); n != 1 {
+		t.Errorf("real run after dry run completed %d dates, want 1", n)
+	}
+}

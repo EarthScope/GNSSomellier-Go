@@ -46,24 +46,32 @@ func protocolRank(r Result) int {
 	return len(protocolOrder)
 }
 
-// Rank orders results in place: local files first, then by each preference in
-// turn, then by filename so the order is total and reproducible.
+// Rank orders results in place: files already in a workspace first, then by
+// each preference in turn, then by protocol, then by center and filename so
+// the order is total and reproducible.
 //
-// The Python implementation applies the preference cascade and the protocol sort
-// as two separate passes, the second discarding the first's ordering except as a
-// tiebreak. Building one comparison instead means the result order does not
-// depend on which sort ran last.
+// Protocol is deliberately a tiebreak and not a primary key. The Python
+// implementation sorts by preference and then re-sorts by protocol, which makes
+// protocol the primary key: any file on plain FTP outranks any file on FTPS or
+// HTTPS, whatever its analysis center or timeliness. When CODE's own server was
+// unreachable, that chose a WUM rapid orbit over a CODE final orbit available
+// from CDDIS. Which transport serves a file says nothing about its quality;
+// the only distinction that should outrank the user's preferences is whether
+// the file is already on disk.
 func Rank(rs []Result, prefs []Preference) {
 	sort.SliceStable(rs, func(i, j int) bool {
 		a, b := rs[i], rs[j]
 
-		if x, y := protocolRank(a), protocolRank(b); x != y {
-			return x < y
+		if a.Local != b.Local {
+			return a.Local
 		}
 		for _, p := range prefs {
 			if x, y := p.rank(a), p.rank(b); x != y {
 				return x < y
 			}
+		}
+		if x, y := protocolRank(a), protocolRank(b); x != y {
+			return x < y
 		}
 		if a.Center != b.Center {
 			return a.Center < b.Center
