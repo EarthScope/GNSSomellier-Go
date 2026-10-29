@@ -17,7 +17,10 @@ import (
 	"github.com/EarthScope/gnssommelier/internal/plan"
 	"github.com/EarthScope/gnssommelier/internal/transport"
 	"github.com/EarthScope/gnssommelier/internal/workspace"
+	"go.uber.org/goleak"
 )
+
+func TestMain(m *testing.M) { goleak.VerifyTestMain(m) }
 
 var day = time.Date(2025, time.January, 15, 0, 0, 0, 0, time.UTC)
 
