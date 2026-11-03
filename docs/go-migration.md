@@ -77,25 +77,42 @@ biggest structural difference and it is discussed below.
 
 ### Mirror-ordered discovery
 
-Live `-dry-run` of `examples/ppp-core.yaml` (`AAA=COD`, 2025-01-15), run twice
-in a row against one fresh health file on 2026-11-02. Both runs exit 0 and all
-five products resolve to a CDDIS copy. Servers contacted means hosts with at
-least one dial or listing in the `"mirror finished"` record, plus the local
-workspace.
+Live `-dry-run` of `examples/ppp-core.yaml` (`AAA=COD`, 2025-01-15). Each pair
+of runs uses one fresh health file. Every run exits 0 and resolves all five
+products to the same CDDIS copies (`COD0OPSFIN` ORBIT, CLOCK, BIA, ATTOBX and
+`COD0OPSRAP` ERP). Servers contacted means hosts with at least one dial or
+listing in the `"mirror finished"` record, plus the local workspace.
 
 | | Servers contacted | Wall time |
 |---|---|---:|
-| Before, ORBIT/CLOCK/ERP/BIA (one product each) | CDDIS, AIUB (no DNS), KASI (refused) | 2.2-2.5 s |
-| Before, ATTOBX | CDDIS, IGN, Wuhan, KASI (refused) | 10.9 s |
-| After, run 1 (fresh health file), whole set | workspace, CDDIS, IGN, Wuhan; AIUB and KASI fail to dial | 74.1 s |
-| After, run 2 (health file from run 1), whole set | same as run 1 | 74.7 s |
+| Benchmark before this change (GNSS-PPP-ETL), ORBIT/CLOCK/ERP/BIA (one product each) | CDDIS, AIUB (no DNS), KASI (refused) | 2.2-2.5 s |
+| Benchmark before this change, ATTOBX | CDDIS, IGN, Wuhan, KASI (refused) | 10.9 s |
+| Pre-change discover code (925ce24), whole set, 2026-11-02 | workspace, CDDIS, IGN, Wuhan; AIUB and KASI fail to dial | 68.6 s |
+| Pre-fix (tried last), run 1, whole set | workspace, CDDIS, IGN, Wuhan; AIUB and KASI fail to dial | 74.1 s |
+| Pre-fix (tried last), run 2, whole set | same as run 1 | 74.7 s |
+| Skip down hosts (2959cc7), run 1, whole set | workspace, CDDIS, IGN, Wuhan; AIUB and KASI fail to dial | 71.2 s |
+| Skip down hosts (2959cc7), run 2, whole set | workspace, CDDIS | 2.3 s |
 
-The expectation for run 2 was not met. AIUB and KASI were still dialed
-(3 dial failures each) and IGN and Wuhan were listed 3 times each, although
-CDDIS answered for every product. Wall time covers all five products in one
-run, so it is not directly comparable with the per-product numbers above, but
-it is far longer, so the change did not improve this benchmark. The cause has
-not been investigated.
+Per host, Dials / DialFailures / Listings (retries):
+
+| host | pre-fix run 1 and 2, pre-change code | skip, run 1 | skip, run 2 |
+|---|---|---|---|
+| CDDIS (ftps) | 1 / 0 / 1 | 1 / 0 / 1 | 1 / 0 / 1 |
+| IGN | 3 / 0 / 3 (2) | 3 / 0 / 3 (2) | not contacted |
+| Wuhan | 3 / 0 / 3 (2) | 3 / 0 / 3 (2) | not contacted |
+| AIUB | 0 / 3 / 0 (2), circuit open | 0 / 3 / 0 (2), circuit open | not contacted |
+| KASI | 0 / 3 / 0 (2), circuit open | 0 / 3 / 0 (2), circuit open | not contacted |
+
+The network changed between the benchmark and 2026-11-02, and that explains
+most of the slowdown. The pre-change code takes 68.6 s too. KASI now times out
+on connect (3 x 20 s) instead of refusing. IGN and Wuhan accept the login but
+their passive data connections time out (curl does the same), so each listing
+fails after 3 attempts (65-72 s). Many planned variants are on no healthy
+mirror (MGX, ULT, other samplings). Under the first design those copy sets
+went on to the hosts tried last, and Search waited for them. Hosts marked down
+are now skipped and reported as unreachable (`discover.ErrHostDown`), so run 2
+contacts only CDDIS. Run 1 still pays the timeouts once, because it is what
+learns which hosts are down.
 
 ### Live validation
 
