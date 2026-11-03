@@ -12,6 +12,7 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"os"
 	"path/filepath"
 	"sort"
@@ -276,7 +277,7 @@ func cmdSearch(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 
 	q := discover.Query{
 		Request: plan.Request{
@@ -386,7 +387,7 @@ func cmdDownload(ctx context.Context, args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 
 	rep, err := client.Search(ctx, discover.Query{
 		Request: plan.Request{
@@ -461,7 +462,7 @@ func cmdCenters(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tPROTOCOL\tHOSTNAME\tPRODUCTS\tNAME")
@@ -489,7 +490,7 @@ func cmdProducts(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "PRODUCT\tVARIANTS\tCENTERS\tFILENAME TEMPLATE")
@@ -529,7 +530,7 @@ func cmdClassify(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 
 	var unmatched int
 	for _, name := range names {
@@ -569,7 +570,7 @@ func cmdCatalog(args []string) error {
 	if err != nil {
 		return err
 	}
-	defer client.Close()
+	defer closeClient(client, slog.Default())
 	elapsed := time.Since(began)
 
 	s := client.Catalog.Stats()
@@ -703,4 +704,13 @@ func human(n int64) string {
 		exp++
 	}
 	return fmt.Sprintf("%.1f%c", v, "KMGT"[exp-1])
+}
+
+// closeClient closes c and logs, rather than returns, any error. Close only
+// releases pooled connections and saves the advisory host health record, so a
+// failure there must be visible but must not change the command's exit code.
+func closeClient(c *app.Client, log *slog.Logger) {
+	if err := c.Close(); err != nil {
+		log.Warn("closing client", "err", err)
+	}
 }
