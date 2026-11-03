@@ -36,6 +36,7 @@ var layer = map[string]int{
 	"internal/lease":     3,
 	"internal/manifest":  3,
 	"internal/lock":      3,
+	"internal/health":    3,
 	// Orchestration: goroutine lifetimes, dedupe, leases in use.
 	"internal/discover": 4,
 	"internal/fetch":    4,
@@ -58,6 +59,7 @@ var forbiddenInCore = []string{
 	module + "/internal/transport",
 	module + "/internal/lease",
 	module + "/internal/manifest",
+	module + "/internal/health",
 }
 
 type pkg struct {
