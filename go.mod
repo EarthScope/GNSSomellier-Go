@@ -1,4 +1,4 @@
-module github.com/EarthScope/gnssommelier
+module github.com/EarthScope/GNSSomellier-Go
 
 go 1.25.0
 

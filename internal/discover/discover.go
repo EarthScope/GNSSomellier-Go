@@ -19,8 +19,8 @@ import (
 	"strings"
 	"sync"
 
-	"github.com/EarthScope/gnssommelier/internal/plan"
-	"github.com/EarthScope/gnssommelier/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"golang.org/x/sync/errgroup"
 )
 

@@ -7,7 +7,7 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/app"
+	"github.com/EarthScope/GNSSomellier-Go/internal/app"
 )
 
 // withSignals builds a Lifecycle driven by SIGINT and SIGTERM, and returns a

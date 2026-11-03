@@ -25,8 +25,8 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/EarthScope/gnssommelier/internal/spec"
-	"github.com/EarthScope/gnssommelier/internal/tmpl"
+	"github.com/EarthScope/GNSSomellier-Go/internal/spec"
+	"github.com/EarthScope/GNSSomellier-Go/internal/tmpl"
 )
 
 // Product is a resolved product template. One Product is shared by every

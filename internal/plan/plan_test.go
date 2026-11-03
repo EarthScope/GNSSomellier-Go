@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/bundle"
-	"github.com/EarthScope/gnssommelier/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 )
 
 var day = time.Date(2025, time.January, 15, 0, 0, 0, 0, time.UTC)

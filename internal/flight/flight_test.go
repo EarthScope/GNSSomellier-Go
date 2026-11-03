@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/flight"
+	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
 	"go.uber.org/goleak"
 )
 

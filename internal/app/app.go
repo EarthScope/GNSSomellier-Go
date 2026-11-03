@@ -12,13 +12,13 @@ import (
 	"slices"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/bundle"
-	"github.com/EarthScope/gnssommelier/internal/catalog"
-	"github.com/EarthScope/gnssommelier/internal/discover"
-	"github.com/EarthScope/gnssommelier/internal/fetch"
-	"github.com/EarthScope/gnssommelier/internal/plan"
-	"github.com/EarthScope/gnssommelier/internal/transport"
-	"github.com/EarthScope/gnssommelier/internal/workspace"
+	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
+	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
 	"golang.org/x/sync/errgroup"
 )
 

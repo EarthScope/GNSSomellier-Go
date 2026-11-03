@@ -15,8 +15,8 @@ import (
 	"os"
 	"path/filepath"
 
-	"github.com/EarthScope/gnssommelier/internal/catalog"
-	"github.com/EarthScope/gnssommelier/internal/spec"
+	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/internal/spec"
 )
 
 // EnvVar overrides spec discovery.

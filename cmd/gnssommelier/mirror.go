@@ -12,11 +12,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/app"
-	"github.com/EarthScope/gnssommelier/internal/flight"
-	"github.com/EarthScope/gnssommelier/internal/lease"
-	"github.com/EarthScope/gnssommelier/internal/manifest"
-	"github.com/EarthScope/gnssommelier/internal/resolve"
+	"github.com/EarthScope/GNSSomellier-Go/internal/app"
+	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
+	"github.com/EarthScope/GNSSomellier-Go/internal/lease"
+	"github.com/EarthScope/GNSSomellier-Go/internal/manifest"
+	"github.com/EarthScope/GNSSomellier-Go/internal/resolve"
 )
 
 // Exit codes for mirror, most severe first. A scheduler alarms on any non-zero.

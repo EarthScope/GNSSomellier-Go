@@ -14,9 +14,9 @@ import (
 	"sort"
 	"strings"
 
-	"github.com/EarthScope/gnssommelier/internal/catalog"
-	"github.com/EarthScope/gnssommelier/internal/spec"
-	"github.com/EarthScope/gnssommelier/internal/tmpl"
+	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/internal/spec"
+	"github.com/EarthScope/GNSSomellier-Go/internal/tmpl"
 )
 
 // Root is one registered storage location.

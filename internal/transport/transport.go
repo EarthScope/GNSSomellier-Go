@@ -46,7 +46,7 @@ import (
 	"sync/atomic"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/flight"
+	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
 	"golang.org/x/time/rate"
 )
 

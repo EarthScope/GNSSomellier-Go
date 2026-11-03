@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/bundle"
-	"github.com/EarthScope/gnssommelier/internal/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
+	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
 )
 
 // build resolves the real bundled specs. These tests run against the shipped

@@ -7,11 +7,11 @@ import (
 	"testing"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/bundle"
-	"github.com/EarthScope/gnssommelier/internal/discover"
-	"github.com/EarthScope/gnssommelier/internal/plan"
-	"github.com/EarthScope/gnssommelier/internal/transport"
-	"github.com/EarthScope/gnssommelier/internal/workspace"
+	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
 )
 
 var day = time.Date(2025, time.January, 15, 0, 0, 0, 0, time.UTC)

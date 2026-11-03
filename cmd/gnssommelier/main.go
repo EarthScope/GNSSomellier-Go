@@ -18,10 +18,10 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/app"
-	"github.com/EarthScope/gnssommelier/internal/discover"
-	"github.com/EarthScope/gnssommelier/internal/plan"
-	"github.com/EarthScope/gnssommelier/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/internal/app"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 )
 
 const usage = `gnssommelier — IGS product discovery and download

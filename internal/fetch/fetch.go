@@ -32,11 +32,11 @@ import (
 	"strings"
 	"sync/atomic"
 
-	"github.com/EarthScope/gnssommelier/internal/discover"
-	"github.com/EarthScope/gnssommelier/internal/flight"
-	"github.com/EarthScope/gnssommelier/internal/lock"
-	"github.com/EarthScope/gnssommelier/internal/transport"
-	"github.com/EarthScope/gnssommelier/internal/workspace"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
+	"github.com/EarthScope/GNSSomellier-Go/internal/lock"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
 )
