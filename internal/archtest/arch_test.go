@@ -19,6 +19,8 @@ const module = "github.com/EarthScope/GNSSomellier-Go"
 // layer assigns every internal package a rank. A package may import packages of
 // its own rank or lower, never higher.
 var layer = map[string]int{
+	// Data: embedded spec YAML, no imports beyond embed.
+	"specs": 0,
 	// Primitives.
 	"internal/tmpl":   0,
 	"internal/flight": 0,

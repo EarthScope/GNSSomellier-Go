@@ -19,7 +19,12 @@ dependencies: `gopkg.in/yaml.v3`, `golang.org/x/sync`, `golang.org/x/time`,
 
 ## Specifications
 
-TODO(Task 2): the YAML specs will be embedded in this repository.
+The YAML specs are a vendored copy of gpm-specs in `specs/`, embedded in the
+binary, so no checkout of the Python packages is needed. Point
+`$GNSSOMMELIER_SPECS` or `-spec-dir` at a directory laid out like `specs/` to
+override them. `scripts/sync-specs.sh <gpm-specs-configs-dir>` refreshes the
+copy and records its upstream commit in `specs/SOURCE`. `gnssommelier catalog`
+shows which set was loaded.
 
 ## Commands
 
@@ -140,9 +145,11 @@ the fake clock in one resolver test. The same test is stable on go1.25.9.
 
 ```
 cmd/gnssommelier      CLI
+specs                 vendored, embedded spec YAML
 internal/tmpl         compiled {FIELD} templates — render and match
 internal/flight       refcounted call dedupe with a TTL cache
 internal/spec         YAML decoding, nothing else
+internal/bundle       spec loading: embedded copy or override directory
 internal/catalog      one-pass resolution, indexes, filename classification
 internal/workspace    storage roots, exposed as ordinary offerings
 internal/plan         query -> directories to list + filename matchers

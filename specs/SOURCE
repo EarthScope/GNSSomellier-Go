@@ -1,0 +1,3 @@
+commit: a9e685bd5decc6e7cde1bfe45e93a7557d129fd1
+remote: https://github.com/EarthScope/GNSS-PPP-ETL.git
+path:   packages/gpm-specs/src/gpm_specs/configs
