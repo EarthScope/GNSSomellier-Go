@@ -94,7 +94,7 @@ func New(cfg Config) (*Client, error) {
 		Catalog:   cat,
 		Workspace: ws,
 		Planner:   p,
-		Finder:    discover.New(p, pool),
+		Finder:    discover.New(p, discover.PoolLister(pool), discover.Options{}),
 		Fetcher:   fetch.New(pool, ws, cfg.StagingBytes),
 		Pool:      pool,
 		specs:     specs,

@@ -1,0 +1,23 @@
+# Test center for mirror-ordered discovery: one ORBIT offering on ftp://beta.test.
+id: BETA
+name: BETA test mirror
+website: http://beta.test/
+
+servers:
+  - id: beta_srv
+    name: BETA server
+    hostname: "ftp://beta.test"
+    protocol: ftp
+    auth_required: false
+
+products:
+  - id: beta_orbit
+    product_name: ORBIT
+    server_id: beta_srv
+    available: true
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: TTT, value: FIN}
+      - {name: PPP, value: OPS}
+      - {name: SMP, value: "05M"}
+    directory: {pattern: "products/{GPSWEEK}/"}

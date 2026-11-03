@@ -21,7 +21,6 @@ import (
 
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
-	"golang.org/x/sync/errgroup"
 )
 
 // Result is one discovered file.
@@ -101,19 +100,26 @@ type Report struct {
 // nothing, as opposed to failing to reach some sources.
 func (r Report) Absent() bool { return len(r.Results) == 0 && len(r.Failures) == 0 }
 
+// Options tunes a Finder. The zero value is ready to use.
+type Options struct{}
+
 // Finder runs searches.
 //
-// It starts one goroutine per distinct directory and leaves every limit to the
-// transport: per-host slots bound what reaches each server, however many
-// directories a query fans out to.
+// Targets that look for the same file on different mirrors form a copy set
+// (see buildCopySets). Each copy set is walked in its own goroutine, one copy
+// at a time, and stops at the first copy with a match, so a product served by
+// several mirrors costs one listing when the first mirror has it. Every other
+// limit is left to the transport: per-host slots bound what reaches each
+// server, however many copy sets a query fans out to.
 type Finder struct {
-	pool    *transport.Pool
+	lister  Lister
 	planner *plan.Planner
+	opts    Options
 }
 
-// New returns a Finder.
-func New(p *plan.Planner, pool *transport.Pool) *Finder {
-	return &Finder{pool: pool, planner: p}
+// New returns a Finder that lists through l.
+func New(p *plan.Planner, l Lister, o Options) *Finder {
+	return &Finder{lister: l, planner: p, opts: o}
 }
 
 // Query describes a search.
@@ -124,115 +130,136 @@ type Query struct {
 	Prefer []Preference
 }
 
-// Search plans the query, lists every planned directory once, and returns
-// ranked results.
+// Search plans the query, walks every copy set, and returns ranked results.
 func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	targets, err := f.planner.Plan(q.Request)
 	if err != nil {
 		return Report{}, err
 	}
 
-	groups := groupByDir(targets)
-	if len(groups) == 0 {
+	sets := buildCopySets(targets, nil)
+	if len(sets) == 0 {
 		return Report{}, nil
 	}
 
-	var (
-		mu       sync.Mutex
-		results  []Result
-		failures []Failure
-		listed   int
-	)
-
-	// gctx is cancelled as soon as Wait returns, so the completion check below
-	// must consult the caller's context, not this one.
-	g, gctx := errgroup.WithContext(ctx)
-
-	for _, grp := range groups {
-		grp := grp
-		g.Go(func() error {
-			host, err := f.pool.Host(transport.Address(grp.host, grp.protocol))
-			if err != nil {
-				mu.Lock()
-				failures = append(failures, Failure{
-					Center: grp.center, Host: grp.host, Dir: grp.dir, Err: err,
-				})
-				mu.Unlock()
-				return nil // a bad host must not abort the whole search
-			}
-
-			entries, err := host.List(gctx, grp.dir)
-			if err != nil {
-				// An absent directory is a normal negative result for a date a
-				// center has not published; anything else is a real failure.
-				if !errors.Is(err, transport.ErrNotFound) {
-					mu.Lock()
-					failures = append(failures, Failure{
-						Center: grp.center, Host: grp.host, Dir: grp.dir, Err: err,
-					})
-					mu.Unlock()
-				}
-				return nil
-			}
-
-			found := matchGroup(grp, entries)
-
-			mu.Lock()
-			listed++
-			results = append(results, found...)
-			mu.Unlock()
-			return nil
-		})
+	ls := newListings(f.lister)
+	// Each set writes only its own slot, so results come back in set order
+	// whatever order the goroutines finish in, and dedupe below is stable.
+	outcomes := make([]walkOutcome, len(sets))
+	var wg sync.WaitGroup
+	for i := range sets {
+		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls) })
 	}
-	if err := g.Wait(); err != nil {
-		return Report{}, err
-	}
+	wg.Wait()
 	// A cancelled or timed-out search is an error, not a report of partial
 	// failures: the caller must not read "nothing found" out of "gave up".
 	if err := ctx.Err(); err != nil {
 		return Report{}, err
 	}
 
+	var (
+		results  []Result
+		failures []Failure
+		seen     = map[string]bool{}
+	)
+	for _, o := range outcomes {
+		results = append(results, o.results...)
+		// Copy sets that share a directory saw the same memoised failure; it
+		// is one unreachable directory and is reported once.
+		for _, fl := range o.failures {
+			key := fl.Host + "\x00" + fl.Dir
+			if seen[key] {
+				continue
+			}
+			seen[key] = true
+			failures = append(failures, fl)
+		}
+	}
+
 	results = dedupe(results)
 	Rank(results, q.Prefer)
-	return Report{Results: results, Failures: failures, Listed: listed}, nil
+	return Report{Results: results, Failures: failures, Listed: ls.listed()}, nil
 }
 
-// dirGroup collects every target that shares one host and directory, so the
-// directory is listed once no matter how many product variants point at it.
-type dirGroup struct {
-	host     string
-	protocol string
-	dir      string
-	center   string
-	local    bool
-	targets  []*plan.Target
+// walkOutcome is what one copy set contributes to a report.
+type walkOutcome struct {
+	results  []Result
+	failures []Failure
 }
 
-func groupByDir(targets []plan.Target) []dirGroup {
-	index := map[string]int{}
-	var out []dirGroup
-	for i := range targets {
-		t := &targets[i]
-		if t.Dir == "" {
+// walkCopySet tries each copy in order and stops at the first with a match.
+//
+// Any miss moves on at once: "not found", a listing with nothing matching, and
+// a failure alike. Mirrors can lag the origin on recent dates, so a miss on one
+// copy never ends the search. Failures are kept only when no copy matched, so
+// a set that found its file does not report the mirrors it skipped past, and
+// Report.Absent still means "every source answered and none had it".
+func walkCopySet(ctx context.Context, s copySet, ls *listings) walkOutcome {
+	var failures []Failure
+	for _, t := range s.targets {
+		if ctx.Err() != nil {
+			break // Search reports the cancellation; don't dial the rest
+		}
+		entries, err := ls.list(ctx, targetAddr(t), t.Dir)
+		if err != nil {
+			// An absent directory is a normal negative result for a date a
+			// center has not published; anything else is a real failure.
+			if !errors.Is(err, transport.ErrNotFound) {
+				failures = append(failures, Failure{
+					Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: err,
+				})
+			}
 			continue
 		}
-		key := t.Host() + "\x00" + t.Dir
-		if j, ok := index[key]; ok {
-			out[j].targets = append(out[j].targets, t)
-			continue
+		if found := matchTarget(t, entries); len(found) > 0 {
+			return walkOutcome{results: found}
 		}
-		index[key] = len(out)
-		out = append(out, dirGroup{
-			host:     t.Host(),
-			protocol: t.Protocol(),
-			dir:      t.Dir,
-			center:   t.Offering.Center,
-			local:    t.Offering.Local,
-			targets:  []*plan.Target{t},
-		})
 	}
-	return out
+	return walkOutcome{failures: failures}
+}
+
+// listings memoises directory listings for one Search, so a host+dir shared by
+// several copy sets is listed at most once, whether it succeeds or fails.
+//
+// The first caller's ctx is used for the listing. Every caller belongs to the
+// same Search and so shares its cancellation.
+type listings struct {
+	lister Lister
+
+	mu   sync.Mutex
+	memo map[string]func() ([]transport.Entry, error)
+	ok   int // listings that succeeded
+}
+
+func newListings(l Lister) *listings {
+	return &listings{lister: l, memo: map[string]func() ([]transport.Entry, error){}}
+}
+
+func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Entry, error) {
+	key := addr + "\x00" + dir
+	ls.mu.Lock()
+	fn, found := ls.memo[key]
+	if !found {
+		fn = sync.OnceValues(func() ([]transport.Entry, error) {
+			entries, err := ls.lister.List(ctx, addr, dir)
+			if err == nil {
+				ls.mu.Lock()
+				ls.ok++
+				ls.mu.Unlock()
+			}
+			return entries, err
+		})
+		ls.memo[key] = fn
+	}
+	ls.mu.Unlock()
+	return fn()
+}
+
+// listed counts the unique directories successfully listed.
+func (ls *listings) listed() int {
+	ls.mu.Lock()
+	defer ls.mu.Unlock()
+	return ls.ok
 }
 
 // ignoredSuffixes are the sidecar files the tool writes into product
@@ -240,42 +267,39 @@ func groupByDir(targets []plan.Target) []dirGroup {
 // mistaken for the product it describes.
 var ignoredSuffixes = []string{".lock", "_lock.json"}
 
-// matchGroup pairs every entry in a listing against every target's filename
+// matchTarget pairs every entry in a listing against the target's filename
 // matcher.
-func matchGroup(grp dirGroup, entries []transport.Entry) []Result {
+func matchTarget(t *plan.Target, entries []transport.Entry) []Result {
 	var out []Result
 	for _, e := range entries {
 		if e.IsDir || ignored(e.Name) {
 			continue
 		}
-		for _, t := range grp.targets {
-			got := t.File.FindStringSubmatch(e.Name)
-			if got == nil {
-				continue
-			}
-			// Start from the values the plan bound, then add the fields the
-			// filename itself revealed.
-			values := t.Values.Map()
-			for i, name := range t.File.SubexpNames() {
-				if name != "" && i < len(got) && got[i] != "" {
-					values[name] = got[i]
-				}
-			}
-			out = append(out, Result{
-				Product:  t.Offering.Product.ID,
-				Center:   grp.center,
-				Host:     grp.host,
-				Protocol: t.Protocol(),
-				Dir:      grp.dir,
-				Filename: e.Name,
-				Size:     e.Size,
-				Local:    grp.local,
-				Values:   values,
-				Checksum: t.Offering.Checksum,
-				target:   t,
-			})
-			break // first (most constrained) matching target wins
+		got := t.File.FindStringSubmatch(e.Name)
+		if got == nil {
+			continue
 		}
+		// Start from the values the plan bound, then add the fields the
+		// filename itself revealed.
+		values := t.Values.Map()
+		for i, name := range t.File.SubexpNames() {
+			if name != "" && i < len(got) && got[i] != "" {
+				values[name] = got[i]
+			}
+		}
+		out = append(out, Result{
+			Product:  t.Offering.Product.ID,
+			Center:   t.Offering.Center,
+			Host:     t.Host(),
+			Protocol: t.Protocol(),
+			Dir:      t.Dir,
+			Filename: e.Name,
+			Size:     e.Size,
+			Local:    t.Offering.Local,
+			Values:   values,
+			Checksum: t.Offering.Checksum,
+			target:   t,
+		})
 	}
 	return out
 }

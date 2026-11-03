@@ -84,7 +84,7 @@ func setup(t testing.TB, files map[string][]byte) rig {
 
 	p := plan.New(cat).WithLocals(ws)
 	return rig{
-		finder:  discover.New(p, pool),
+		finder:  discover.New(p, discover.PoolLister(pool), discover.Options{}),
 		fetcher: fetch.New(pool, ws, 0),
 		source:  source,
 		sink:    sink,

@@ -1,0 +1,278 @@
+package discover_test
+
+import (
+	"context"
+	"errors"
+	"io/fs"
+	"os"
+	"path"
+	"slices"
+	"strings"
+	"sync"
+	"testing"
+	"testing/fstest"
+
+	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
+	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
+	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/specs"
+)
+
+const (
+	alpha = "ftp://alpha.test"
+	beta  = "ftp://beta.test"
+	// GAMMA declares ftps over an ftp:// hostname, so transport.Address
+	// rewrites the scheme and that is the address the lister sees.
+	gamma   = "ftps://gamma.test"
+	echo    = "ftp://echo.test"
+	foxtrot = "ftp://foxtrot.test"
+
+	orbit05M = "COD0OPSFIN_20250150000_01D_05M_ORB.SP3"
+	orbit15M = "COD0OPSFIN_20250150000_01D_15M_ORB.SP3"
+)
+
+// fakeLister answers each address from a script and records every call, so a
+// test can assert which mirrors were contacted and in what order.
+type fakeLister struct {
+	script map[string]func(ctx context.Context) ([]transport.Entry, error)
+
+	mu    sync.Mutex
+	calls []string // addr+dir
+}
+
+func (l *fakeLister) List(ctx context.Context, addr, dir string) ([]transport.Entry, error) {
+	l.mu.Lock()
+	l.calls = append(l.calls, addr+dir)
+	l.mu.Unlock()
+	if fn, ok := l.script[addr]; ok {
+		return fn(ctx)
+	}
+	return nil, transport.ErrNotFound
+}
+
+// addrs returns the address of every call, in call order.
+func (l *fakeLister) addrs(t *testing.T) []string {
+	t.Helper()
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	var out []string
+	for _, c := range l.calls {
+		i := strings.Index(c, ".test")
+		if i < 0 {
+			t.Fatalf("unexpected call %q", c)
+		}
+		out = append(out, c[:i+len(".test")])
+	}
+	return out
+}
+
+func has(names ...string) func(context.Context) ([]transport.Entry, error) {
+	return func(context.Context) ([]transport.Entry, error) {
+		var out []transport.Entry
+		for _, n := range names {
+			out = append(out, transport.Entry{Name: n, Size: 1})
+		}
+		return out, nil
+	}
+}
+
+func fails(err error) func(context.Context) ([]transport.Entry, error) {
+	return func(context.Context) ([]transport.Entry, error) { return nil, err }
+}
+
+// mirrorFinder builds a Finder over the real meta and product specs but only
+// the testdata centers, and no workspaces, so every listing goes to l.
+func mirrorFinder(t *testing.T, l discover.Lister) *discover.Finder {
+	t.Helper()
+
+	fsys := fstest.MapFS{}
+	err := fs.WalkDir(specs.FS, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() {
+			return err
+		}
+		if !strings.HasPrefix(p, "meta/") && !strings.HasPrefix(p, "products/") {
+			return nil
+		}
+		data, err := fs.ReadFile(specs.FS, p)
+		if err != nil {
+			return err
+		}
+		fsys[p] = &fstest.MapFile{Data: data}
+		return nil
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	const centers = "testdata/mirror/centers"
+	ents, err := os.ReadDir(centers)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, e := range ents {
+		data, err := os.ReadFile(path.Join(centers, e.Name()))
+		if err != nil {
+			t.Fatal(err)
+		}
+		fsys["centers/"+e.Name()] = &fstest.MapFile{Data: data}
+	}
+
+	s, err := bundle.LoadFS(fsys, "mirror-test")
+	if err != nil {
+		t.Fatalf("load specs: %v", err)
+	}
+	cat, err := catalog.Build(s.Options())
+	if err != nil {
+		t.Fatalf("build catalog: %v", err)
+	}
+	return discover.New(plan.New(cat), l, discover.Options{})
+}
+
+// orbitQuery is the query every mirror test runs. Centers defaults to the three
+// mirrors of the 05M file, so the extra testdata centers stay out of the way.
+func orbitQuery(centers ...string) discover.Query {
+	if len(centers) == 0 {
+		centers = []string{"ALPHA", "BETA", "GAMMA"}
+	}
+	return discover.Query{Request: plan.Request{
+		Product: "ORBIT",
+		Date:    day,
+		Where:   map[string][]string{"AAA": {"COD"}, "TTT": {"FIN"}},
+		Centers: centers,
+	}}
+}
+
+func search(t *testing.T, l *fakeLister, q discover.Query) discover.Report {
+	t.Helper()
+	rep, err := mirrorFinder(t, l).Search(context.Background(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep
+}
+
+func wantCalls(t *testing.T, l *fakeLister, want ...string) {
+	t.Helper()
+	if got := l.addrs(t); !slices.Equal(got, want) {
+		t.Errorf("listed %v, want %v", got, want)
+	}
+}
+
+func wantOneResult(t *testing.T, rep discover.Report, host, name string) {
+	t.Helper()
+	if len(rep.Results) != 1 {
+		t.Fatalf("got %d results, want 1: %+v", len(rep.Results), rep.Results)
+	}
+	if r := rep.Results[0]; r.Host != host || r.Filename != name {
+		t.Errorf("got %s from %s, want %s from %s", r.Filename, r.Host, name, host)
+	}
+}
+
+func TestFirstMirrorWithMatchEndsCopySet(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: has(orbit05M),
+		beta:  has(orbit05M),
+	}}
+	rep := search(t, l, orbitQuery())
+	wantOneResult(t, rep, alpha, orbit05M)
+	wantCalls(t, l, alpha)
+}
+
+func TestNotFoundMovesToNextMirror(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: fails(transport.ErrNotFound),
+		beta:  has(orbit05M),
+	}}
+	rep := search(t, l, orbitQuery())
+	wantOneResult(t, rep, beta, orbit05M)
+	wantCalls(t, l, alpha, beta)
+}
+
+func TestEmptyListingMovesToNextMirror(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: has("README.txt"),
+		beta:  has(orbit05M),
+	}}
+	rep := search(t, l, orbitQuery())
+	wantOneResult(t, rep, beta, orbit05M)
+	wantCalls(t, l, alpha, beta)
+}
+
+func TestFailureBeforeMatchIsNotReported(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: fails(errors.New("refused")),
+		beta:  has(orbit05M),
+	}}
+	rep := search(t, l, orbitQuery())
+	wantOneResult(t, rep, beta, orbit05M)
+	if len(rep.Failures) != 0 {
+		t.Errorf("a copy set that found its file reported failures: %v", rep.Failures)
+	}
+}
+
+func TestExhaustedCopySetReportsEveryFailure(t *testing.T) {
+	refused := errors.New("refused")
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: fails(refused),
+		beta:  fails(refused),
+		gamma: fails(refused),
+	}}
+	rep := search(t, l, orbitQuery())
+	if len(rep.Results) != 0 {
+		t.Errorf("got %d results, want 0", len(rep.Results))
+	}
+	if len(rep.Failures) != 3 {
+		t.Errorf("got %d failures, want 3: %v", len(rep.Failures), rep.Failures)
+	}
+	if rep.Absent() {
+		t.Error("unreachable mirrors must not read as a clean absence")
+	}
+}
+
+func TestEveryMirrorAnsweredNothing(t *testing.T) {
+	l := &fakeLister{}
+	rep := search(t, l, orbitQuery())
+	if !rep.Absent() {
+		t.Errorf("every mirror said not found, want Absent: %+v", rep)
+	}
+	wantCalls(t, l, alpha, beta, gamma)
+}
+
+func TestProtocolOrdersMirrors(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		gamma: has(orbit05M),
+	}}
+	rep := search(t, l, orbitQuery())
+	wantOneResult(t, rep, "ftp://gamma.test", orbit05M)
+	wantCalls(t, l, alpha, beta, gamma)
+}
+
+func TestSharedDirectoryListedOnce(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: has(orbit05M, orbit15M),
+	}}
+	rep := search(t, l, orbitQuery("ALPHA", "BETA", "GAMMA", "DELTA"))
+	if len(rep.Results) != 2 {
+		t.Errorf("got %d results, want the 05M and 15M files: %+v", len(rep.Results), rep.Results)
+	}
+	wantCalls(t, l, alpha)
+	if rep.Listed != 1 {
+		t.Errorf("Listed = %d, want 1", rep.Listed)
+	}
+}
+
+// The known trade-off in the design note: with SMP unbound, ECHO and FOXTROT
+// look for the same file pattern, so the first mirror with any match wins even
+// though a later one holds the file the preferences rank higher.
+func TestFirstMirrorsVariantsWin(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		echo:    has(orbit15M),
+		foxtrot: has(orbit05M),
+	}}
+	q := orbitQuery("ECHO", "FOXTROT")
+	q.Prefer = []discover.Preference{{Field: "SMP", Order: []string{"05M"}}}
+	rep := search(t, l, q)
+	wantOneResult(t, rep, echo, orbit15M)
+	wantCalls(t, l, echo)
+}
