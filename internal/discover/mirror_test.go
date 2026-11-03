@@ -6,6 +6,7 @@ import (
 	"io/fs"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 	"sync"
@@ -18,6 +19,7 @@ import (
 	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
 	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
 	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/health"
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"github.com/EarthScope/GNSSomellier-Go/specs"
@@ -724,5 +726,29 @@ func TestCircuitOpenAndCancelNotObserved(t *testing.T) {
 		}
 		wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
 		h.wantObserved(t, map[string][]bool{aaftps: {true}})
+	})
+}
+
+// With the real store, one transient failure must not demote the primary
+// mirror for the rest of a multi-date run: the next Search still tries it
+// first. Only a second failure in the run skips it.
+func TestOneFailureDoesNotSkipHostForLaterSearches(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: fails(errors.New("data channel timeout")),
+			beta:  has(orbit05M),
+		}}
+		store := health.Open(filepath.Join(t.TempDir(), "hosts.json"))
+		f := mirrorFinderWith(t, l, discover.Options{Health: store})
+
+		for range 3 {
+			rep, err := f.Search(t.Context(), orbitQuery())
+			if err != nil {
+				t.Fatal(err)
+			}
+			wantOneResult(t, rep, beta, orbit05M)
+		}
+		wantCalls(t, l, alpha, beta, alpha, beta, beta)
 	})
 }

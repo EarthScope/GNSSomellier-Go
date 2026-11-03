@@ -2,6 +2,8 @@ package health
 
 import (
 	"encoding/json"
+	"errors"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"sync"
@@ -12,30 +14,105 @@ import (
 
 const addr = "ftp.example.org"
 
+// The 6 h window applies across runs: a failure saved by one run marks the
+// host down in the next until DownFor after that failure.
 func TestUnreachableHostIsDownUntilDownForPasses(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
-		s := Open("")
+		path := filepath.Join(t.TempDir(), "hosts.json")
+		s := Open(path)
 		s.Observe(addr, false)
-		if !s.Down(addr) {
-			t.Fatal("host should be down right after a failure")
+		if err := s.Save(); err != nil {
+			t.Fatal(err)
+		}
+		next := Open(path)
+		if !next.Down(addr) {
+			t.Fatal("host should be down in the next run right after a failure")
 		}
 		time.Sleep(DownFor - time.Second)
-		if !s.Down(addr) {
+		if !next.Down(addr) {
 			t.Fatal("host should still be down just before DownFor")
 		}
 		time.Sleep(time.Second)
-		if s.Down(addr) {
+		if next.Down(addr) {
 			t.Fatal("host should no longer be down after DownFor")
 		}
 	})
 }
 
-func TestSuccessClearsDown(t *testing.T) {
+func TestOneInRunFailureIsNotDown(t *testing.T) {
 	s := Open("")
+	s.Observe(addr, false)
+	if s.Down(addr) {
+		t.Fatal("one transient failure must not demote a host for the rest of the run")
+	}
+}
+
+func TestTwoInRunFailuresAreDown(t *testing.T) {
+	s := Open("")
+	s.Observe(addr, false)
+	s.Observe(addr, false)
+	if !s.Down(addr) {
+		t.Fatal("a host that failed twice this run should be down")
+	}
+}
+
+func TestInRunSuccessClearsInRunDown(t *testing.T) {
+	s := Open("")
+	s.Observe(addr, false)
 	s.Observe(addr, false)
 	s.Observe(addr, true)
 	if s.Down(addr) {
-		t.Fatal("a success must clear down")
+		t.Fatal("a success this run must clear in-run demotion")
+	}
+}
+
+// A host loaded down is skipped, so a success for it this run cannot happen in
+// practice; if one is recorded anyway, the host stays down until the next run.
+func TestLoadedDownStaysDownForTheRun(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hosts.json")
+	s := Open(path)
+	s.Observe(addr, false)
+	if err := s.Save(); err != nil {
+		t.Fatal(err)
+	}
+	next := Open(path)
+	next.Observe(addr, true)
+	if !next.Down(addr) {
+		t.Fatal("a host loaded down must stay down for the run")
+	}
+	if err := next.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if Open(path).Down(addr) {
+		t.Fatal("the success must still be persisted for the next run")
+	}
+}
+
+func TestSaveWithoutObserveWritesNothing(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "sub", "hosts.json")
+	if err := Open(path).Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(path); !errors.Is(err, fs.ErrNotExist) {
+		t.Fatalf("Save with nothing observed touched the file: stat err = %v", err)
+	}
+}
+
+func TestSaveWithoutObserveLeavesExistingFile(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "hosts.json")
+	const junk = "{not json"
+	if err := os.WriteFile(path, []byte(junk), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := Open(path).Save(); err != nil {
+		t.Fatal(err)
+	}
+	b, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(b) != junk {
+		t.Fatalf("Save with nothing observed rewrote the file: %q", b)
 	}
 }
 
@@ -89,6 +166,7 @@ func TestUnwritableDirSaveErrorsButStoreWorks(t *testing.T) {
 		t.Fatal(err)
 	}
 	s := Open(filepath.Join(dir, "hosts.json"))
+	s.Observe(addr, false)
 	s.Observe(addr, false)
 	if !s.Down(addr) {
 		t.Fatal("store must keep working in memory")
