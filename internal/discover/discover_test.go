@@ -71,7 +71,7 @@ func fixture(t testing.TB) (*discover.Finder, string) {
 	pool := transport.NewPool(transport.Options{MaxConns: 4})
 	t.Cleanup(func() { pool.Close() })
 
-	return discover.New(plan.New(cat).WithLocals(ws), pool), root
+	return discover.New(plan.New(cat).WithLocals(ws), discover.PoolLister(pool), discover.Options{}), root
 }
 
 func TestFindsLocalProducts(t *testing.T) {
@@ -239,7 +239,7 @@ func TestUnreachableHostIsReportedNotSilent(t *testing.T) {
 	pool := transport.NewPool(transport.Options{MaxConns: 2, MetaAttempts: 1})
 	defer pool.Close()
 
-	f := discover.New(plan.New(cat).WithLocals(ws), pool)
+	f := discover.New(plan.New(cat).WithLocals(ws), discover.PoolLister(pool), discover.Options{})
 	rep, err := f.Search(context.Background(), discover.Query{
 		Request: plan.Request{Product: "ORBIT", Date: day, SkipRemote: true},
 	})

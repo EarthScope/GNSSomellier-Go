@@ -1,0 +1,22 @@
+# Test center for mirror-ordered discovery: one ORBIT offering on ftp://foxtrot.test.
+id: FOXTROT
+name: FOXTROT test mirror
+website: http://foxtrot.test/
+
+servers:
+  - id: foxtrot_srv
+    name: FOXTROT server
+    hostname: "ftp://foxtrot.test"
+    protocol: ftp
+    auth_required: false
+
+products:
+  - id: foxtrot_orbit
+    product_name: ORBIT
+    server_id: foxtrot_srv
+    available: true
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: TTT, value: FIN}
+      - {name: PPP, value: OPS}
+    directory: {pattern: "products/{GPSWEEK}/"}
