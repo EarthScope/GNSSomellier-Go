@@ -1,0 +1,76 @@
+# Mirror-ordered discovery
+
+Status: agreed design, 2026-11-02. Follows the benchmark at the end of the
+"Code migration to Go" session (GNSS-PPP-ETL, branch
+`claude/migrate-code-golang-2548cc`, commit `a9e685b`).
+
+## Problem
+
+`discover.Finder.Search` lists every planned directory in parallel and waits
+for all of them before ranking. Centers that mirror each other are planned as
+independent sources, so one product is looked up on every mirror. In the
+benchmark (`AAA=COD`, 2025-01-15):
+
+| product | servers asked | servers needed | time |
+|---|---|---|---:|
+| ORBIT, CLOCK, ERP, BIA | CDDIS, AIUB (no DNS), KASI (refused) | CDDIS | 2.2–2.5 s |
+| ATTOBX | CDDIS, IGN, Wuhan, KASI (refused) | CDDIS | 10.9 s |
+
+Dead hosts are also re-dialed on every run, because breaker state lives only
+in memory.
+
+## Requirements
+
+1. **Copy sets.** Targets that look for the same file are copies of one
+   another. Two targets are in the same copy set when they have the same
+   `Offering.Product.Key()` and the same `File.String()` (the compiled
+   filename matcher). Nothing in the specs marks mirrors. The filename already
+   identifies the file, so the specs stay unchanged and in sync with gpm-specs.
+2. **Order within a copy set**, first key first:
+   1. workspace (local) targets;
+   2. hosts not marked down by persisted health;
+   3. `protocolRank` (the existing transport order in `rank.go`);
+   4. center ID, then host address, so the order is total.
+3. **One copy at a time.** List the first copy. If it has a match, the copy
+   set is done and later copies are not contacted.
+4. **A miss moves on.** "Not found", an empty match, or a listing failure each
+   start the next copy at once. Mirrors can lag the origin on recent dates, so
+   a miss never ends the search early.
+5. **Hedging.** If a copy has not answered within `HedgeDelay` (default
+   **2 s**), start the next copy as well, without cancelling the first. The
+   first copy to return a match wins. When copies are still running, a copy
+   that answers later but appears earlier in the order does not replace the
+   winner.
+6. **Failures.** A copy set that found a match reports no failures, even if
+   earlier copies failed. A copy set that ran out of copies reports every
+   failure it saw. So `Report.Absent()` keeps its meaning: "every source
+   answered and none had it".
+7. **One listing per directory per search.** A host+dir pair shared by several
+   copy sets is listed at most once per `Search`, success or failure. A failure
+   is reported once per host+dir.
+8. **Persisted host health.** Each listing outcome is recorded per host
+   address. Success and "not found" count as reachable. Any other error counts
+   as unreachable, except `transport.ErrCircuitOpen` and caller cancellation,
+   which are not recorded. A host is **down** when its most recent outcome was
+   unreachable and that outcome is under **6 h** old. Down hosts are tried
+   last, never skipped. The record is a JSON file, written atomically at
+   `Client.Close`. By default it lives at
+   `os.UserCacheDir()/gnssommelier/hosts.json`. A missing, corrupt or
+   unwritable file never fails a run.
+9. **CLI.** `-hedge-delay` (default `2s`; a negative value disables hedging)
+   and `-health-file` (default as above; empty disables persistence) are
+   shared flags on every command.
+
+## Known trade-off
+
+When the filename matcher leaves a field unbound (for example `SMP`), the first
+copy that matches anything wins. A later mirror that also has a file the user's
+preferences would rank higher is not consulted. The same-file identity holds
+for every product in the current specs, whose long IGS names fully determine
+content.
+
+## Out of scope
+
+Download fallback to another mirror when a fetch fails (`resolve` uses
+`Results[0]` today and this does not change it). SFTP, S3 workspaces, the
+`probe` subcommand.
