@@ -99,7 +99,7 @@ func cmdMirror(args []string) error {
 	if err != nil {
 		return fail(err)
 	}
-	defer client.Close()
+	defer closeClient(client, log)
 
 	root, ok := client.Workspace.Root(*alias)
 	if !ok {
