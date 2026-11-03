@@ -61,8 +61,12 @@ in memory.
    host is tried again; delete the health file or pass `-health-file ""` to
    force a retry sooner. (Amended 2026-11-02 after the live check: tried-last
    still waited 60-74 s on dead hosts for every product variant no healthy
-   mirror publishes.) The record is a JSON file, written atomically at
-   `Client.Close`. By default it lives at
+   mirror publishes.) (Amended 2026-11-02 after the final review: the 6 h
+   rule judges the record as loaded at start-up, and within a run a host is
+   down only once it has failed twice in this run with no success, so one
+   transient failure never skips a host for the rest of a multi-date run.)
+   The record is a JSON file, written atomically at `Client.Close`, and only
+   when some outcome was recorded. By default it lives at
    `os.UserCacheDir()/gnssommelier/hosts.json`. A missing, corrupt or
    unwritable file never fails a run.
 9. **CLI.** `-hedge-delay` (default `2s`; a negative value disables hedging)
@@ -77,8 +81,10 @@ preferences would rank higher is not consulted. The same-file identity holds
 for every product in the current specs, whose long IGS names fully determine
 content.
 
-A product that only a down mirror holds is reported unreachable, not fetched,
-until that host's 6 h window lapses or the health file is cleared.
+A product that only a down mirror holds is not fetched from it until that
+host's 6 h window, counted from its last failure, lapses or the health file is
+cleared. Through the resolver's preference cascade, the product is then either
+reported unreachable or resolved from a lower-preference center that has it.
 
 ## Out of scope
 
