@@ -127,8 +127,8 @@ type Options struct {
 // HostHealth remembers which hosts have been unreachable. *health.Store
 // satisfies it.
 type HostHealth interface {
-	// Down reports whether addr was unreachable recently enough that remote
-	// copies on it are skipped.
+	// Down reports whether remote copies on addr are skipped: it was
+	// unreachable in a recent run, or repeatedly earlier in this one.
 	Down(addr string) bool
 	// Observe records that a listing on addr reached the host or did not.
 	Observe(addr string, reachable bool)
