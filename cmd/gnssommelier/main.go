@@ -13,6 +13,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"sort"
 	"strings"
 	"text/tabwriter"
@@ -105,6 +106,9 @@ type commonFlags struct {
 	baseDir string
 	specDir string
 	tr      transport.Options
+
+	hedgeDelay time.Duration
+	healthFile string
 }
 
 func (c *commonFlags) bind(fs *flag.FlagSet) {
@@ -119,10 +123,27 @@ func (c *commonFlags) bind(fs *flag.FlagSet) {
 		"abandon a download after this long with no data (no total download limit)")
 	fs.DurationVar(&c.tr.CacheTTL, "cache-ttl", 5*time.Minute,
 		"directory listing cache lifetime; -1ns keeps listings for the whole run")
+	fs.DurationVar(&c.hedgeDelay, "hedge-delay", discover.DefaultHedgeDelay,
+		"start the next mirror if one has not answered after this long (negative: never)")
+	fs.StringVar(&c.healthFile, "health-file", defaultHealthFile(),
+		"remember unreachable servers between runs here (empty: don't)")
+}
+
+// defaultHealthFile is hosts.json in the user cache directory, or "" (no
+// persistence) when the platform has none.
+func defaultHealthFile() string {
+	dir, err := os.UserCacheDir()
+	if err != nil {
+		return ""
+	}
+	return filepath.Join(dir, "gnssommelier", "hosts.json")
 }
 
 func (c *commonFlags) config() app.Config {
-	return app.Config{BaseDir: c.baseDir, SpecDir: c.specDir, Transport: c.tr}
+	return app.Config{
+		BaseDir: c.baseDir, SpecDir: c.specDir, Transport: c.tr,
+		HedgeDelay: c.hedgeDelay, HealthFile: c.healthFile,
+	}
 }
 
 // parseArgs parses flags while accepting positional arguments in any position.

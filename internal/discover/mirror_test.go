@@ -554,3 +554,102 @@ func TestMissDuringHedgeStartsNextCopyAtOnce(t *testing.T) {
 		wantCalls(t, l, alpha, beta, aaftps)
 	})
 }
+
+// fakeHealth is a HostHealth that serves a fixed down set and records every
+// observation.
+type fakeHealth struct {
+	down map[string]bool
+
+	mu       sync.Mutex
+	observed map[string][]bool
+}
+
+func (h *fakeHealth) Down(addr string) bool { return h.down[addr] }
+
+func (h *fakeHealth) Observe(addr string, reachable bool) {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if h.observed == nil {
+		h.observed = map[string][]bool{}
+	}
+	h.observed[addr] = append(h.observed[addr], reachable)
+}
+
+func (h *fakeHealth) wantObserved(t *testing.T, want map[string][]bool) {
+	t.Helper()
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	if len(h.observed) != len(want) {
+		t.Errorf("observed %v, want %v", h.observed, want)
+		return
+	}
+	for addr, w := range want {
+		if !slices.Equal(h.observed[addr], w) {
+			t.Errorf("observed %v, want %v", h.observed, want)
+			return
+		}
+	}
+}
+
+func TestDownHostIsTriedLast(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha: has(orbit05M),
+		beta:  has(orbit05M),
+	}}
+	h := &fakeHealth{down: map[string]bool{alpha: true}}
+	rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOneResult(t, rep, beta, orbit05M)
+	wantCalls(t, l, beta)
+}
+
+func TestAllMirrorsDownStillSearched(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		aaftps: has(orbit05M),
+	}}
+	h := &fakeHealth{down: map[string]bool{alpha: true, beta: true, aaftps: true}}
+	rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+	if err != nil {
+		t.Fatal(err)
+	}
+	wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
+	wantCalls(t, l, alpha, beta, aaftps)
+}
+
+func TestOutcomesAreObserved(t *testing.T) {
+	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+		alpha:  fails(errors.New("refused")),
+		beta:   fails(transport.ErrNotFound),
+		aaftps: has(orbit05M),
+	}}
+	h := &fakeHealth{}
+	_, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+	if err != nil {
+		t.Fatal(err)
+	}
+	h.wantObserved(t, map[string][]bool{alpha: {false}, beta: {true}, aaftps: {true}})
+}
+
+func TestCircuitOpenAndCancelNotObserved(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: fails(transport.ErrCircuitOpen),
+			// beta is still listing when aaftps wins, so Search cancels it.
+			beta: func(ctx context.Context) ([]transport.Entry, error) {
+				<-ctx.Done()
+				return nil, ctx.Err()
+			},
+			aaftps: has(orbit05M),
+		}}
+		h := &fakeHealth{}
+		rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
+		h.wantObserved(t, map[string][]bool{aaftps: {true}})
+	})
+}

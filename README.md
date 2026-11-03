@@ -107,6 +107,8 @@ circuit-breaker state.
 | `-per-host` | Connections per server. Keep at 2–4 for CDDIS, which throttles anonymous FTPS; 6–8 is fine for COD, WUM, GFZ. |
 | `-stall-timeout` | Abandon a download after this long with no data. There is deliberately no total download timeout. |
 | `-cache-ttl` | Directory listing cache lifetime. `mirror` keeps listings for the whole run unless this is set. |
+| `-hedge-delay` | Start the next mirror of a file if one has not answered after this long (default 2s). The first to match wins. Negative never hedges. |
+| `-health-file` | Where unreachable servers are remembered between runs (default `hosts.json` under the user cache dir). Empty keeps nothing. |
 | `-local-only` / `-remote-only` | Skip remote / skip workspace. |
 
 Exit codes: `0` found, `1` nothing found or a transfer failed, `2` usage,
@@ -128,6 +130,14 @@ message and stderr.
 - **Failure.** Retries release the slot before backing off (exponential, full
   jitter). A host that fails three dials in a row is skipped for two minutes.
   "Not found" is never retried; "unreachable" is never reported as "not found".
+- **Mirrors.** Targets with the same product and filename are copies of one
+  file. Workspace copies come first, then hosts not recently unreachable, then
+  by transport (`rank.go`), and copies are listed one at a time until one
+  matches. A miss or failure moves to the next copy at once; a copy silent for
+  `-hedge-delay` is joined by the next, and the first match wins. A host whose
+  latest listing failed less than 6 hours ago is tried last, never skipped.
+  Outcomes are saved to `-health-file` when the client closes; a missing,
+  corrupt or unwritable file never fails a run.
 - **Dedupe.** Concurrent listings of one directory, and concurrent downloads of
   one file, share a single request through `internal/flight`. A caller that
   gives up does not cancel it for the others.
