@@ -75,6 +75,28 @@ because it expands every combination and then filters. Go narrows first, so
 constraining makes it 2.5× faster (0.28 → 0.11 ms). This is the single
 biggest structural difference and it is discussed below.
 
+### Mirror-ordered discovery
+
+Live `-dry-run` of `examples/ppp-core.yaml` (`AAA=COD`, 2025-01-15), run twice
+in a row against one fresh health file on 2026-11-02. Both runs exit 0 and all
+five products resolve to a CDDIS copy. Servers contacted means hosts with at
+least one dial or listing in the `"mirror finished"` record, plus the local
+workspace.
+
+| | Servers contacted | Wall time |
+|---|---|---:|
+| Before, ORBIT/CLOCK/ERP/BIA (one product each) | CDDIS, AIUB (no DNS), KASI (refused) | 2.2-2.5 s |
+| Before, ATTOBX | CDDIS, IGN, Wuhan, KASI (refused) | 10.9 s |
+| After, run 1 (fresh health file), whole set | workspace, CDDIS, IGN, Wuhan; AIUB and KASI fail to dial | 74.1 s |
+| After, run 2 (health file from run 1), whole set | same as run 1 | 74.7 s |
+
+The expectation for run 2 was not met. AIUB and KASI were still dialed
+(3 dial failures each) and IGN and Wuhan were listed 3 times each, although
+CDDIS answered for every product. Wall time covers all five products in one
+run, so it is not directly comparable with the per-product numbers above, but
+it is far longer, so the change did not improve this benchmark. The cause has
+not been investigated.
+
 ### Live validation
 
 Outbound FTP is blocked in the sandbox I tested in, so FTP/FTPS is exercised
