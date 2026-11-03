@@ -165,14 +165,15 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	for _, o := range outcomes {
 		results = append(results, o.results...)
 		// Copy sets that share a directory saw the same memoised failure; it
-		// is one unreachable directory and is reported once.
+		// is one unreachable directory and is reported once. The key is the
+		// memo's, the transport address, because centers may spell one
+		// server's hostname differently.
 		for _, fl := range o.failures {
-			key := fl.Host + "\x00" + fl.Dir
-			if seen[key] {
+			if seen[fl.key] {
 				continue
 			}
-			seen[key] = true
-			failures = append(failures, fl)
+			seen[fl.key] = true
+			failures = append(failures, fl.Failure)
 		}
 	}
 
@@ -184,7 +185,13 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 // walkOutcome is what one copy set contributes to a report.
 type walkOutcome struct {
 	results  []Result
-	failures []Failure
+	failures []listFailure
+}
+
+// listFailure is a Failure with the listing memo key it came from.
+type listFailure struct {
+	key string
+	Failure
 }
 
 // walkCopySet tries each copy in order and stops at the first with a match.
@@ -195,18 +202,22 @@ type walkOutcome struct {
 // a set that found its file does not report the mirrors it skipped past, and
 // Report.Absent still means "every source answered and none had it".
 func walkCopySet(ctx context.Context, s copySet, ls *listings) walkOutcome {
-	var failures []Failure
+	var failures []listFailure
 	for _, t := range s.targets {
 		if ctx.Err() != nil {
 			break // Search reports the cancellation; don't dial the rest
 		}
-		entries, err := ls.list(ctx, targetAddr(t), t.Dir)
+		addr := targetAddr(t)
+		entries, err := ls.list(ctx, addr, t.Dir)
 		if err != nil {
 			// An absent directory is a normal negative result for a date a
 			// center has not published; anything else is a real failure.
 			if !errors.Is(err, transport.ErrNotFound) {
-				failures = append(failures, Failure{
-					Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: err,
+				failures = append(failures, listFailure{
+					key: listingKey(addr, t.Dir),
+					Failure: Failure{
+						Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: err,
+					},
 				})
 			}
 			continue
@@ -236,7 +247,7 @@ func newListings(l Lister) *listings {
 }
 
 func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Entry, error) {
-	key := addr + "\x00" + dir
+	key := listingKey(addr, dir)
 	ls.mu.Lock()
 	fn, found := ls.memo[key]
 	if !found {
@@ -254,6 +265,9 @@ func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Ent
 	ls.mu.Unlock()
 	return fn()
 }
+
+// listingKey identifies one directory on one transport address.
+func listingKey(addr, dir string) string { return addr + "\x00" + dir }
 
 // listed counts the unique directories successfully listed.
 func (ls *listings) listed() int {
@@ -314,7 +328,8 @@ func ignored(name string) bool {
 }
 
 // dedupe collapses results that name the same file on the same host, keeping
-// the first occurrence.
+// the first occurrence. When two copy sets match the same entry, the earlier
+// copy set therefore wins.
 func dedupe(in []Result) []Result {
 	seen := make(map[string]bool, len(in))
 	out := in[:0]

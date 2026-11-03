@@ -11,6 +11,7 @@ import (
 	"sync"
 	"testing"
 	"testing/fstest"
+	"testing/synctest"
 
 	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
 	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
@@ -18,14 +19,16 @@ import (
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"github.com/EarthScope/GNSSomellier-Go/specs"
+	"go.uber.org/goleak"
 )
 
 const (
 	alpha = "ftp://alpha.test"
 	beta  = "ftp://beta.test"
-	// GAMMA declares ftps over an ftp:// hostname, so transport.Address
-	// rewrites the scheme and that is the address the lister sees.
-	gamma   = "ftps://gamma.test"
+	// AAFTPS declares ftps over an ftp:// hostname, so transport.Address
+	// rewrites the scheme and that is the address the lister sees. Its ID
+	// sorts before ALPHA and BETA, so only protocolRank can put it last.
+	aaftps  = "ftps://aaftps.test"
 	echo    = "ftp://echo.test"
 	foxtrot = "ftp://foxtrot.test"
 
@@ -133,7 +136,7 @@ func mirrorFinder(t *testing.T, l discover.Lister) *discover.Finder {
 // mirrors of the 05M file, so the extra testdata centers stay out of the way.
 func orbitQuery(centers ...string) discover.Query {
 	if len(centers) == 0 {
-		centers = []string{"ALPHA", "BETA", "GAMMA"}
+		centers = []string{"ALPHA", "BETA", "AAFTPS"}
 	}
 	return discover.Query{Request: plan.Request{
 		Product: "ORBIT",
@@ -212,22 +215,25 @@ func TestFailureBeforeMatchIsNotReported(t *testing.T) {
 }
 
 func TestExhaustedCopySetReportsEveryFailure(t *testing.T) {
-	refused := errors.New("refused")
-	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
-		alpha: fails(refused),
-		beta:  fails(refused),
-		gamma: fails(refused),
-	}}
-	rep := search(t, l, orbitQuery())
-	if len(rep.Results) != 0 {
-		t.Errorf("got %d results, want 0", len(rep.Results))
-	}
-	if len(rep.Failures) != 3 {
-		t.Errorf("got %d failures, want 3: %v", len(rep.Failures), rep.Failures)
-	}
-	if rep.Absent() {
-		t.Error("unreachable mirrors must not read as a clean absence")
-	}
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		refused := errors.New("refused")
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha:  fails(refused),
+			beta:   fails(refused),
+			aaftps: fails(refused),
+		}}
+		rep := search(t, l, orbitQuery())
+		if len(rep.Results) != 0 {
+			t.Errorf("got %d results, want 0", len(rep.Results))
+		}
+		if len(rep.Failures) != 3 {
+			t.Errorf("got %d failures, want 3: %v", len(rep.Failures), rep.Failures)
+		}
+		if rep.Absent() {
+			t.Error("unreachable mirrors must not read as a clean absence")
+		}
+	})
 }
 
 func TestEveryMirrorAnsweredNothing(t *testing.T) {
@@ -236,30 +242,77 @@ func TestEveryMirrorAnsweredNothing(t *testing.T) {
 	if !rep.Absent() {
 		t.Errorf("every mirror said not found, want Absent: %+v", rep)
 	}
-	wantCalls(t, l, alpha, beta, gamma)
+	wantCalls(t, l, alpha, beta, aaftps)
 }
 
 func TestProtocolOrdersMirrors(t *testing.T) {
 	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
-		gamma: has(orbit05M),
+		aaftps: has(orbit05M),
 	}}
 	rep := search(t, l, orbitQuery())
-	wantOneResult(t, rep, "ftp://gamma.test", orbit05M)
-	wantCalls(t, l, alpha, beta, gamma)
+	wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
+	wantCalls(t, l, alpha, beta, aaftps)
 }
 
 func TestSharedDirectoryListedOnce(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: has(orbit05M, orbit15M),
+		}}
+		rep := search(t, l, orbitQuery("ALPHA", "BETA", "AAFTPS", "DELTA"))
+		if len(rep.Results) != 2 {
+			t.Errorf("got %d results, want the 05M and 15M files: %+v", len(rep.Results), rep.Results)
+		}
+		wantCalls(t, l, alpha)
+		if rep.Listed != 1 {
+			t.Errorf("Listed = %d, want 1", rep.Listed)
+		}
+	})
+}
+
+// AAFTPS and HOTEL write one server two ways (ftp:// declared ftps, and
+// ftps://). They share one listing, so its failure is one failure, reported
+// once, even though the two centers spell the host differently.
+func TestSharedAddressFailureReportedOnce(t *testing.T) {
 	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
-		alpha: has(orbit05M, orbit15M),
+		aaftps: fails(errors.New("refused")),
 	}}
-	rep := search(t, l, orbitQuery("ALPHA", "BETA", "GAMMA", "DELTA"))
-	if len(rep.Results) != 2 {
-		t.Errorf("got %d results, want the 05M and 15M files: %+v", len(rep.Results), rep.Results)
+	rep := search(t, l, orbitQuery("AAFTPS", "HOTEL"))
+	wantCalls(t, l, aaftps)
+	if len(rep.Failures) != 1 {
+		t.Errorf("got %d failures, want 1: %v", len(rep.Failures), rep.Failures)
 	}
-	wantCalls(t, l, alpha)
-	if rep.Listed != 1 {
-		t.Errorf("Listed = %d, want 1", rep.Listed)
-	}
+}
+
+// A cancelled search returns the cancellation, not a partial report, and
+// leaves no listing goroutine behind.
+func TestCancelledSearchReturnsContextError(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		blocks := func(ctx context.Context) ([]transport.Entry, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: blocks, beta: blocks, aaftps: blocks,
+		}}
+		f := mirrorFinder(t, l)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.Search(ctx, orbitQuery())
+			done <- err
+		}()
+		synctest.Wait() // Search is now blocked in alpha's listing
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("Search returned %v, want context.Canceled", err)
+		}
+		// The walk stops at the cancellation instead of dialing the rest.
+		wantCalls(t, l, alpha)
+	})
 }
 
 // The known trade-off in the design note: with SMP unbound, ECHO and FOXTROT
