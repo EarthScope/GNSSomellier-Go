@@ -134,11 +134,15 @@ message and stderr.
   file. Workspace copies come first, then by transport (`rank.go`), and copies
   are listed one at a time until one matches. A miss or failure moves to the
   next copy at once; a copy silent for `-hedge-delay` is joined by the next,
-  and the first match wins. A host whose latest listing failed less than 6
-  hours ago is skipped and reported as unreachable (so the date stays
-  retryable, never "missing"); delete the health file or pass
-  `-health-file ""` to force a retry sooner. Outcomes are saved to `-health-file` when the client closes; a missing,
-  corrupt or unwritable file never fails a run.
+  and the first match wins. A host whose latest listing in an earlier run
+  failed is skipped for 6 hours from that failure, and within a run a host is
+  skipped after two failures with no success. A skipped copy is reported as
+  unreachable, so the date stays retryable, never "missing"; but if the
+  resolver's preference cascade finds the product at a lower-preference center,
+  that copy is used instead. Delete the health file or pass `-health-file ""`
+  to force a retry sooner. Outcomes are saved to `-health-file` when the client
+  closes, and only if some host was contacted; a missing, corrupt or
+  unwritable file never fails a run.
 - **Dedupe.** Concurrent listings of one directory, and concurrent downloads of
   one file, share a single request through `internal/flight`. A caller that
   gives up does not cancel it for the others.

@@ -2,7 +2,7 @@
 
 > Imported from GNSS-PPP-ETL @ a9e685b. Paths under go/ are now at the repo root.
 
-An exploration with a working sketch in [`go/`](../go/). Scope is the three
+An exploration with a working sketch, now this repository ([`README.md`](../README.md)). Scope is the three
 non-PRIDE packages: `gpm-specs`, `gnss-product-management`, `gpm-cli`.
 `pride-ppp` is deliberately excluded.
 
@@ -466,4 +466,4 @@ cd go && go test ./... && go build -o gnssommelier ./cmd/gnssommelier
 ./gnssommelier classify WUM0MGXRAP_20250150000_01D_05M_ORB.SP3
 ```
 
-See [`go/README.md`](../go/README.md) for the full command surface.
+See [`README.md`](../README.md) for the full command surface.

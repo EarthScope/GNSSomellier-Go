@@ -104,8 +104,9 @@ type Report struct {
 func (r Report) Absent() bool { return len(r.Results) == 0 && len(r.Failures) == 0 }
 
 // ErrHostDown is the error of a copy that was not contacted because its host
-// was unreachable in a recent run (see HostHealth.Down).
-var ErrHostDown = errors.New("skipped: host unreachable in a recent run")
+// failed recently (see HostHealth.Down). The message carries the remedy, since
+// it reaches users verbatim in failure lists and mirror logs.
+var ErrHostDown = errors.New(`skipped: host failed recently (retried after 6h; delete the health file or pass -health-file "" to retry now)`)
 
 // DefaultHedgeDelay is how long a copy may go unanswered before the next copy
 // in its set is started alongside it.
