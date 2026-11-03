@@ -591,7 +591,7 @@ func (h *fakeHealth) wantObserved(t *testing.T, want map[string][]bool) {
 	}
 }
 
-func TestDownHostIsTriedLast(t *testing.T) {
+func TestDownCopyIsSkippedWhenHealthyCopyMatches(t *testing.T) {
 	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
 		alpha: has(orbit05M),
 		beta:  has(orbit05M),
@@ -605,17 +605,90 @@ func TestDownHostIsTriedLast(t *testing.T) {
 	wantCalls(t, l, beta)
 }
 
-func TestAllMirrorsDownStillSearched(t *testing.T) {
-	l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
-		aaftps: has(orbit05M),
-	}}
-	h := &fakeHealth{down: map[string]bool{alpha: true, beta: true, aaftps: true}}
-	rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+// A healthy copy slower than the hedge delay must not hedge into a down host:
+// the down host is skipped, not started alongside.
+func TestSlowHealthyCopyDoesNotHedgeIntoDownHost(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha:  has(orbit05M),
+			beta:   after(5*time.Second, has(orbit05M)),
+			aaftps: has(orbit05M),
+		}}
+		h := &fakeHealth{down: map[string]bool{alpha: true, aaftps: true}}
+		rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantOneResult(t, rep, beta, orbit05M)
+		wantCalls(t, l, beta)
+	})
+}
+
+func TestDownCopyIsSkippedWhenHealthyCopiesMiss(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: has(orbit05M),
+		}}
+		h := &fakeHealth{down: map[string]bool{alpha: true}}
+		rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCalls(t, l, beta, aaftps)
+		if len(rep.Results) != 0 {
+			t.Errorf("got %d results, want 0", len(rep.Results))
+		}
+		if len(rep.Failures) != 1 || !errors.Is(rep.Failures[0].Err, discover.ErrHostDown) {
+			t.Fatalf("failures = %v, want one ErrHostDown", rep.Failures)
+		}
+		if f := rep.Failures[0]; f.Host != alpha {
+			t.Errorf("skip failure names %s, want %s", f.Host, alpha)
+		}
+		if rep.Absent() {
+			t.Error("a skipped down copy must not read as a clean absence")
+		}
+	})
+}
+
+func TestAllCopiesDownContactsNothing(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			aaftps: has(orbit05M),
+		}}
+		h := &fakeHealth{down: map[string]bool{alpha: true, beta: true, aaftps: true}}
+		rep, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
+		if err != nil {
+			t.Fatal(err)
+		}
+		wantCalls(t, l)
+		if len(rep.Results) != 0 {
+			t.Errorf("got %d results, want 0", len(rep.Results))
+		}
+		if len(rep.Failures) != 3 {
+			t.Fatalf("got %d failures, want 3: %v", len(rep.Failures), rep.Failures)
+		}
+		for _, f := range rep.Failures {
+			if !errors.Is(f.Err, discover.ErrHostDown) {
+				t.Errorf("failure %v does not wrap ErrHostDown", f)
+			}
+		}
+		if rep.Absent() {
+			t.Error("every copy skipped must not read as a clean absence")
+		}
+	})
+}
+
+func TestSkippedCopyIsNotObserved(t *testing.T) {
+	l := &fakeLister{}
+	h := &fakeHealth{down: map[string]bool{alpha: true}}
+	_, err := mirrorFinderWith(t, l, discover.Options{Health: h}).Search(context.Background(), orbitQuery())
 	if err != nil {
 		t.Fatal(err)
 	}
-	wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
-	wantCalls(t, l, alpha, beta, aaftps)
+	h.wantObserved(t, map[string][]bool{beta: {true}, aaftps: {true}})
 }
 
 func TestOutcomesAreObserved(t *testing.T) {

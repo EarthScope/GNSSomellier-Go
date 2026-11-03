@@ -43,6 +43,12 @@ var realFiles = map[string][]string{
 // Finder wired to it.
 func fixture(t testing.TB) (*discover.Finder, string) {
 	t.Helper()
+	return fixtureWith(t, discover.Options{})
+}
+
+// fixtureWith is fixture with the given Options.
+func fixtureWith(t testing.TB, o discover.Options) (*discover.Finder, string) {
+	t.Helper()
 
 	cat, specs, err := bundle.Catalog()
 	if err != nil {
@@ -71,7 +77,7 @@ func fixture(t testing.TB) (*discover.Finder, string) {
 	pool := transport.NewPool(transport.Options{MaxConns: 4})
 	t.Cleanup(func() { pool.Close() })
 
-	return discover.New(plan.New(cat).WithLocals(ws), discover.PoolLister(pool), discover.Options{}), root
+	return discover.New(plan.New(cat).WithLocals(ws), discover.PoolLister(pool), o), root
 }
 
 func TestFindsLocalProducts(t *testing.T) {
@@ -112,6 +118,28 @@ func TestFindsLocalProducts(t *testing.T) {
 		if filepath.Ext(name) == ".CLK" {
 			t.Errorf("orbit search returned a clock file: %s", name)
 		}
+	}
+}
+
+// everythingDown is a HostHealth that reports every address down.
+type everythingDown struct{}
+
+func (everythingDown) Down(string) bool     { return true }
+func (everythingDown) Observe(string, bool) {}
+
+func TestWorkspaceCopyIsNeverSkipped(t *testing.T) {
+	f, _ := fixtureWith(t, discover.Options{Health: everythingDown{}})
+	rep, err := f.Search(context.Background(), discover.Query{
+		Request: plan.Request{Product: "ORBIT", Date: day, SkipRemote: true},
+	})
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(rep.Failures) != 0 {
+		t.Errorf("workspace copies reported failures: %v", rep.Failures)
+	}
+	if len(rep.Results) == 0 {
+		t.Error("workspace copies were skipped as down")
 	}
 }
 
