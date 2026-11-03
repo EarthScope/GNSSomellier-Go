@@ -1,0 +1,24 @@
+# Test center for mirror-ordered discovery: one ORBIT offering on ftp://aaftps.test,
+# declared ftps. Its ID sorts first, so only protocolRank puts it after the ftp mirrors.
+id: AAFTPS
+name: AAFTPS test mirror
+website: http://aaftps.test/
+
+servers:
+  - id: aaftps_srv
+    name: AAFTPS server
+    hostname: "ftp://aaftps.test"
+    protocol: ftps
+    auth_required: false
+
+products:
+  - id: aaftps_orbit
+    product_name: ORBIT
+    server_id: aaftps_srv
+    available: true
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: TTT, value: FIN}
+      - {name: PPP, value: OPS}
+      - {name: SMP, value: "05M"}
+    directory: {pattern: "products/{GPSWEEK}/"}

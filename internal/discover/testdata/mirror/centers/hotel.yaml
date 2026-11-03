@@ -1,0 +1,25 @@
+# Test center for mirror-ordered discovery: the same server as AAFTPS written
+# as ftps://aaftps.test, so both resolve to one transport address. It serves
+# the 15M sampling, so it is a separate copy set sharing AAFTPS's listing.
+id: HOTEL
+name: HOTEL test mirror
+website: http://hotel.test/
+
+servers:
+  - id: hotel_srv
+    name: HOTEL server
+    hostname: "ftps://aaftps.test"
+    protocol: ftps
+    auth_required: false
+
+products:
+  - id: hotel_orbit
+    product_name: ORBIT
+    server_id: hotel_srv
+    available: true
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: TTT, value: FIN}
+      - {name: PPP, value: OPS}
+      - {name: SMP, value: "15M"}
+    directory: {pattern: "products/{GPSWEEK}/"}
