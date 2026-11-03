@@ -8,6 +8,7 @@ package app
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"slices"
 	"time"
@@ -16,6 +17,7 @@ import (
 	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
 	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
 	"github.com/EarthScope/GNSSomellier-Go/internal/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/internal/health"
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
@@ -38,6 +40,13 @@ type Config struct {
 	StagingBytes int64
 	// SpecDir overrides spec discovery.
 	SpecDir string
+	// HealthFile is where unreachable hosts are remembered between runs.
+	// Empty keeps them in memory for this run only.
+	HealthFile string
+	// HedgeDelay is how long a mirror may go unanswered before the next is
+	// started alongside it. Zero selects discover.DefaultHedgeDelay; negative
+	// never hedges.
+	HedgeDelay time.Duration
 }
 
 // Client is a configured GNSS product client.
@@ -49,7 +58,8 @@ type Client struct {
 	Fetcher   *fetch.Fetcher
 	Pool      *transport.Pool
 
-	specs *bundle.Specs
+	specs  *bundle.Specs
+	health *health.Store
 }
 
 // New builds a Client from the bundled specifications.
@@ -84,6 +94,7 @@ func New(cfg Config) (*Client, error) {
 	}
 
 	pool := transport.NewPool(cfg.Transport)
+	store := health.Open(cfg.HealthFile)
 
 	p := plan.New(cat)
 	if len(ws.Aliases()) > 0 {
@@ -94,10 +105,11 @@ func New(cfg Config) (*Client, error) {
 		Catalog:   cat,
 		Workspace: ws,
 		Planner:   p,
-		Finder:    discover.New(p, discover.PoolLister(pool), discover.Options{}),
+		Finder:    discover.New(p, discover.PoolLister(pool), discover.Options{HedgeDelay: cfg.HedgeDelay, Health: store}),
 		Fetcher:   fetch.New(pool, ws, cfg.StagingBytes),
 		Pool:      pool,
 		specs:     specs,
+		health:    store,
 	}, nil
 }
 
@@ -116,8 +128,9 @@ func (c *Client) References(product, field string) bool {
 // SpecDir reports where the specifications were loaded from.
 func (c *Client) SpecDir() string { return c.specs.Root }
 
-// Close releases pooled connections.
-func (c *Client) Close() error { return c.Pool.Close() }
+// Close releases pooled connections and saves the host health record. A save
+// failure is returned but the record is advisory, so callers may only log it.
+func (c *Client) Close() error { return errors.Join(c.Pool.Close(), c.health.Save()) }
 
 // Search runs one query.
 func (c *Client) Search(ctx context.Context, q discover.Query) (discover.Report, error) {

@@ -113,6 +113,19 @@ type Options struct {
 	// one. Zero means DefaultHedgeDelay; a negative value never hedges, so
 	// each copy is waited for until it answers.
 	HedgeDelay time.Duration
+	// Health, when set, orders each copy set so hosts it reports down are
+	// tried last, and receives the outcome of every listing. Nil orders by
+	// protocol alone and records nothing.
+	Health HostHealth
+}
+
+// HostHealth remembers which hosts have been unreachable. *health.Store
+// satisfies it.
+type HostHealth interface {
+	// Down reports whether addr should be tried after hosts not marked down.
+	Down(addr string) bool
+	// Observe records that a listing on addr reached the host or did not.
+	Observe(addr string, reachable bool)
 }
 
 // Finder runs searches.
@@ -128,7 +141,8 @@ type Finder struct {
 	lister  Lister
 	planner *plan.Planner
 	// hedge is Options.HedgeDelay resolved: never zero, negative for never.
-	hedge time.Duration
+	hedge  time.Duration
+	health HostHealth // nil when Options.Health is
 }
 
 // New returns a Finder that lists through l.
@@ -137,7 +151,7 @@ func New(p *plan.Planner, l Lister, o Options) *Finder {
 	if hedge == 0 {
 		hedge = DefaultHedgeDelay
 	}
-	return &Finder{lister: l, planner: p, hedge: hedge}
+	return &Finder{lister: l, planner: p, hedge: hedge, health: o.Health}
 }
 
 // Query describes a search.
@@ -155,7 +169,11 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 		return Report{}, err
 	}
 
-	sets := buildCopySets(targets, nil)
+	var down func(addr string) bool
+	if f.health != nil {
+		down = f.health.Down
+	}
+	sets := buildCopySets(targets, down)
 	if len(sets) == 0 {
 		return Report{}, nil
 	}
@@ -169,7 +187,7 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	defer cancel()
 	var copies sync.WaitGroup
 
-	ls := newListings(f.lister)
+	ls := newListings(f.lister, f.health)
 	// Each set writes only its own slot, so results come back in set order
 	// whatever order the goroutines finish in, and dedupe below is stable.
 	outcomes := make([]walkOutcome, len(sets))
@@ -322,14 +340,15 @@ func tryCopy(ctx context.Context, t *plan.Target, ls *listings) copyOutcome {
 // same Search and so shares its cancellation.
 type listings struct {
 	lister Lister
+	health HostHealth // nil records nothing
 
 	mu   sync.Mutex
 	memo map[string]func() ([]transport.Entry, error)
 	ok   int // listings that succeeded
 }
 
-func newListings(l Lister) *listings {
-	return &listings{lister: l, memo: map[string]func() ([]transport.Entry, error){}}
+func newListings(l Lister, h HostHealth) *listings {
+	return &listings{lister: l, health: h, memo: map[string]func() ([]transport.Entry, error){}}
 }
 
 func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Entry, error) {
@@ -339,6 +358,7 @@ func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Ent
 	if !found {
 		fn = sync.OnceValues(func() ([]transport.Entry, error) {
 			entries, err := ls.lister.List(ctx, addr, dir)
+			ls.observe(ctx, addr, err)
 			if err == nil {
 				ls.mu.Lock()
 				ls.ok++
@@ -350,6 +370,24 @@ func (ls *listings) list(ctx context.Context, addr, dir string) ([]transport.Ent
 	}
 	ls.mu.Unlock()
 	return fn()
+}
+
+// observe records one listing outcome with the host health store. It runs in
+// the memo's once-body, so each host+dir is observed once per Search. An
+// absent directory means the host answered. An open circuit says nothing new
+// about the host, and a cancelled ctx (the caller's, or Search cancelling a
+// hedged loser) says nothing about it either.
+func (ls *listings) observe(ctx context.Context, addr string, err error) {
+	if ls.health == nil {
+		return
+	}
+	switch {
+	case err == nil || errors.Is(err, transport.ErrNotFound):
+		ls.health.Observe(addr, true)
+	case errors.Is(err, transport.ErrCircuitOpen) || ctx.Err() != nil:
+	default:
+		ls.health.Observe(addr, false)
+	}
 }
 
 // listingKey identifies one directory on one transport address.
