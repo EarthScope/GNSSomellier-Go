@@ -1,4 +1,4 @@
-// Package lock reads and writes the lockfile records that make a resolution
+// Package lockfile reads and writes the lockfile records that make a resolution
 // reproducible.
 //
 // The JSON is deliberately wire-compatible with the Python
@@ -6,7 +6,7 @@
 // a workspace: a sidecar written by the Go downloader validates under the Python
 // resolver and vice versa. Field names and the "<file>_lock.json" sidecar
 // convention are fixed by that compatibility requirement, not chosen here.
-package lock
+package lockfile
 
 import (
 	"crypto/sha256"

@@ -1,4 +1,4 @@
-package app
+package client
 
 import (
 	"encoding/json"
@@ -7,7 +7,7 @@ import (
 	"testing"
 )
 
-// Close is where a run's observations reach disk; it lives in package app to
+// Close is where a run's observations reach disk; it lives in package client to
 // reach the store without contacting a host.
 func TestCloseSavesObservedHealth(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "sub", "hosts.json")

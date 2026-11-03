@@ -34,7 +34,7 @@ import (
 
 	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
 	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
-	"github.com/EarthScope/GNSSomellier-Go/internal/lock"
+	"github.com/EarthScope/GNSSomellier-Go/internal/lockfile"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
 	"golang.org/x/sync/errgroup"
@@ -199,7 +199,7 @@ func (f *Fetcher) fetch(ctx context.Context, r discover.Result, dest string, roo
 	// A .gz source that has already been expanded is the file we want; the
 	// archive itself is not kept.
 	if plain, isGz := strings.CutSuffix(dest, ".gz"); isGz {
-		if v, err := lock.Verify(plain); err == nil && v.Usable() && v != lock.Missing {
+		if v, err := lockfile.Verify(plain); err == nil && v.Usable() && v != lockfile.Missing {
 			return Outcome{Result: r, Status: Cached, Path: plain, Decompressed: true}
 		}
 	}
@@ -208,17 +208,17 @@ func (f *Fetcher) fetch(ctx context.Context, r discover.Result, dest string, roo
 	// does not. A center-declared checksum is authoritative over the sidecar,
 	// since it describes the file as served.
 	status := Downloaded
-	switch v, err := lock.Verify(dest); {
+	switch v, err := lockfile.Verify(dest); {
 	case err != nil:
 		// Treat an unreadable sidecar as a reason to re-fetch, not to fail.
-		_ = lock.RemoveSidecar(dest)
-	case v == lock.Missing:
+		_ = lockfile.RemoveSidecar(dest)
+	case v == lockfile.Missing:
 		// Nothing cached; fall through to download.
 	case v.Usable() && f.checksumOK(dest, r.Checksum):
 		return Outcome{Result: r, Status: Cached, Path: dest}
 	default:
 		_ = os.Remove(dest)
-		_ = lock.RemoveSidecar(dest)
+		_ = lockfile.RemoveSidecar(dest)
 		status = Evicted
 	}
 
@@ -259,7 +259,7 @@ func (f *Fetcher) fetch(ctx context.Context, r discover.Result, dest string, roo
 	// cached) earlier in the run; drop that listing so later searches see it.
 	defer f.invalidate(root, relDir)
 
-	if _, err := lock.WriteSidecar(dest, r.Product, host.URI(remote), ""); err != nil {
+	if _, err := lockfile.WriteSidecar(dest, r.Product, host.URI(remote), ""); err != nil {
 		return Outcome{Result: r, Status: Failed, Path: dest, Bytes: n, Err: err}
 	}
 
@@ -303,7 +303,7 @@ func (f *Fetcher) checksumOK(path, want string) bool {
 	if want == "" {
 		return true
 	}
-	got, err := lock.HashFile(path)
+	got, err := lockfile.HashFile(path)
 	return err == nil && got == want
 }
 
@@ -341,7 +341,7 @@ func (f *Fetcher) download(ctx context.Context, host *transport.Host, remote, de
 		return 0, fmt.Errorf("%s: got %d bytes, server reported %d", remote, n, want)
 	}
 	if checksum != "" {
-		got, err := lock.HashFile(staged)
+		got, err := lockfile.HashFile(staged)
 		if err != nil {
 			return 0, err
 		}
@@ -403,10 +403,10 @@ func (f *Fetcher) decompress(archive string, r discover.Result, url string) (str
 	}
 
 	// Record the expanded file, then drop the archive and its record.
-	if _, err := lock.WriteSidecar(plain, r.Product, url, ""); err != nil {
+	if _, err := lockfile.WriteSidecar(plain, r.Product, url, ""); err != nil {
 		return plain, err
 	}
 	_ = os.Remove(archive)
-	_ = lock.RemoveSidecar(archive)
+	_ = lockfile.RemoveSidecar(archive)
 	return plain, nil
 }

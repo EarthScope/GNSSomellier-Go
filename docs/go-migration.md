@@ -311,8 +311,8 @@ Layers, bottom up. Each depends only on those above it in this list.
 | `internal/transport` | FTP/FTPS/HTTP(S)/file, pooling, caching | `ConnectionPool*`, `fsspec` |
 | `internal/discover` | execute plan, match, rank | `WormHole`, `ranking` |
 | `internal/fetch` | verified download, decompress, sidecar | `DownloadPipeline` |
-| `internal/lock` | lockfile models and validation | `lockfile/*` |
-| `internal/app` | wiring | `GNSSClient.from_defaults` |
+| `internal/lockfile` | lockfile models and validation | `lockfile/*` |
+| `internal/client` | wiring | `GNSSClient.from_defaults` |
 | `cmd/gnssommelier` | CLI | `gpm-cli` |
 
 Three decisions carry most of the benefit.
@@ -370,7 +370,7 @@ Honest gaps, roughly by effort to close.
   works today. This is the largest remaining piece: `gocloud.dev/blob` behind
   the existing `transport.Driver` interface, plus making `fetch` write through
   it instead of `os`. Call it 400–600 lines.
-- **Dependency resolution.** `spec.DependencySpec` decodes and `internal/lock`
+- **Dependency resolution.** `spec.DependencySpec` decodes and `internal/lockfile`
   writes manifests, but the `ResolvePipeline` equivalent — resolve N
   dependencies, fast-path on an existing manifest, aggregate — is not written.
   It is a loop over `Search` + `Fetch` plus manifest validation; ~250 lines.

@@ -159,27 +159,31 @@ the fake clock in one resolver test. The same test is stable on go1.25.9.
 ## Layout
 
 ```
+path                  role                                        Python counterpart
 cmd/gnssommelier      CLI
-specs                 vendored, embedded spec YAML
-internal/tmpl         compiled {FIELD} templates — render and match
+specs                 vendored, embedded spec YAML                gpm-specs
+internal/tmpl         compiled {FIELD} templates: render, match   PathTemplate, utilities
 internal/flight       refcounted call dedupe with a TTL cache
-internal/spec         YAML decoding, nothing else
-internal/bundle       spec loading: embedded copy or override directory
-internal/catalog      one-pass resolution, indexes, filename classification
-internal/workspace    storage roots, exposed as ordinary offerings
-internal/plan         query -> directories to list + filename matchers
-internal/transport    FTP/FTPS/HTTP(S)/file drivers, connection slots, breaker
-internal/lease        exclusive, expiring claims on blocks of dates
+internal/spec         YAML decoding, nothing else                 specifications/
+internal/bundle       spec loading: embedded copy or override     environments: LoadedSpecs
+internal/catalog      one-pass resolution, indexes, classifying   environments: ProductRegistry
+internal/workspace    storage roots, exposed as offerings         environments/workspace
+internal/plan         query -> directories + filename matchers    factories/search_planner
+internal/transport    FTP/FTPS/HTTP(S)/file, slots, breaker       factories/connection_pool
+internal/health       hosts marked down across runs
+internal/lease        exclusive, expiring claims on date blocks
 internal/manifest     per-date record that makes re-runs no-ops
-internal/discover     execute a plan, match, rank
-internal/fetch        verified download, staging budget, dedupe
-internal/resolve      fetch sets over date ranges (the mirror job)
-internal/lock         lockfile models (wire-compatible with Python)
-internal/app          wiring and the run lifecycle
+internal/discover     execute a plan, match, rank                 factories/remote_transport, ranking
+internal/fetch        verified download, staging budget, dedupe   pipelines/download
+internal/resolve      fetch sets over date ranges (mirror job)    pipelines/resolve
+internal/lockfile     lockfile models (wire-compatible)           lockfile/
+internal/client       wiring and the run lifecycle                client/
 internal/archtest     layering rules, as tests
 ```
 
-Each package depends only on those above it.
+Each package depends only on those above it. Names follow the Python package
+where its name is the clearer one; the layout stays flat, because the layering
+above, not grouping by kind, is what the packages are organised around.
 
 ## Interoperability
 

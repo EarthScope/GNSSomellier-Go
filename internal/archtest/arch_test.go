@@ -35,14 +35,14 @@ var layer = map[string]int{
 	"internal/transport": 3,
 	"internal/lease":     3,
 	"internal/manifest":  3,
-	"internal/lock":      3,
+	"internal/lockfile":  3,
 	"internal/health":    3,
 	// Orchestration: goroutine lifetimes, dedupe, leases in use.
 	"internal/discover": 4,
 	"internal/fetch":    4,
 	"internal/resolve":  4,
 	// Composition root.
-	"internal/app":      5,
+	"internal/client":   5,
 	"cmd/gnssommelier":  6,
 	"internal/archtest": 6,
 }
