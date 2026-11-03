@@ -12,6 +12,7 @@ import (
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
+	"time"
 
 	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
 	"github.com/EarthScope/GNSSomellier-Go/internal/catalog"
@@ -89,6 +90,12 @@ func fails(err error) func(context.Context) ([]transport.Entry, error) {
 // the testdata centers, and no workspaces, so every listing goes to l.
 func mirrorFinder(t *testing.T, l discover.Lister) *discover.Finder {
 	t.Helper()
+	return mirrorFinderWith(t, l, discover.Options{})
+}
+
+// mirrorFinderWith is mirrorFinder with the given Options.
+func mirrorFinderWith(t *testing.T, l discover.Lister, o discover.Options) *discover.Finder {
+	t.Helper()
 
 	fsys := fstest.MapFS{}
 	err := fs.WalkDir(specs.FS, ".", func(p string, d fs.DirEntry, err error) error {
@@ -129,7 +136,7 @@ func mirrorFinder(t *testing.T, l discover.Lister) *discover.Finder {
 	if err != nil {
 		t.Fatalf("build catalog: %v", err)
 	}
-	return discover.New(plan.New(cat), l, discover.Options{})
+	return discover.New(plan.New(cat), l, o)
 }
 
 // orbitQuery is the query every mirror test runs. Centers defaults to the three
@@ -328,4 +335,135 @@ func TestFirstMirrorsVariantsWin(t *testing.T) {
 	rep := search(t, l, q)
 	wantOneResult(t, rep, echo, orbit15M)
 	wantCalls(t, l, echo)
+}
+
+// after answers with then once d has passed, ignoring cancellation, as a slow
+// server that does not notice the caller has gone would.
+func after(d time.Duration, then func(context.Context) ([]transport.Entry, error)) func(context.Context) ([]transport.Entry, error) {
+	return func(ctx context.Context) ([]transport.Entry, error) {
+		time.Sleep(d)
+		return then(ctx)
+	}
+}
+
+// drain lets the fake clock run until every copy Search left running has
+// answered. Those copies ignore cancellation, so they outlive Search; their
+// answers must land without blocking, or the bubble would not empty.
+func drain() {
+	time.Sleep(time.Minute)
+	synctest.Wait()
+}
+
+// timedSearch runs q under synctest's fake clock and reports how long it took.
+func timedSearch(t *testing.T, f *discover.Finder, q discover.Query) (discover.Report, time.Duration) {
+	t.Helper()
+	start := time.Now()
+	rep, err := f.Search(t.Context(), q)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return rep, time.Since(start)
+}
+
+func TestSlowMirrorIsHedged(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: after(10*time.Second, has(orbit05M)),
+			beta:  has(orbit05M),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, beta, orbit05M)
+		if took != 2*time.Second {
+			t.Errorf("Search took %v, want 2s", took)
+		}
+		wantCalls(t, l, alpha, beta)
+		drain()
+	})
+}
+
+// Hedging starts the next copy without cancelling the first, so a slow first
+// copy that answers before the hedge still wins.
+func TestHedgeKeepsFirstCopyRunning(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: after(3*time.Second, has(orbit05M)),
+			beta:  after(10*time.Second, has(orbit05M)),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, alpha, orbit05M)
+		if took != 3*time.Second {
+			t.Errorf("Search took %v, want 3s: it must not wait for beta", took)
+		}
+		wantCalls(t, l, alpha, beta)
+		drain()
+	})
+}
+
+func TestEarlierCopyAnsweringLateDoesNotReplaceWinner(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: after(5*time.Second, has(orbit05M)),
+			beta:  has(orbit05M),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, beta, orbit05M)
+		if took != 2*time.Second {
+			t.Errorf("Search took %v, want 2s", took)
+		}
+		wantCalls(t, l, alpha, beta)
+		drain()
+	})
+}
+
+func TestNegativeHedgeDelayWaits(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: after(10*time.Second, has(orbit05M)),
+			beta:  has(orbit05M),
+		}}
+		f := mirrorFinderWith(t, l, discover.Options{HedgeDelay: -1})
+		rep, took := timedSearch(t, f, orbitQuery())
+		wantOneResult(t, rep, alpha, orbit05M)
+		if took != 10*time.Second {
+			t.Errorf("Search took %v, want 10s", took)
+		}
+		wantCalls(t, l, alpha)
+	})
+}
+
+// Cancelling while a hedge is in flight returns the cancellation from Search
+// at once and leaves no listing goroutine behind.
+func TestCancelDuringHedge(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		blocks := func(ctx context.Context) ([]transport.Entry, error) {
+			<-ctx.Done()
+			return nil, ctx.Err()
+		}
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: blocks, beta: blocks,
+		}}
+		f := mirrorFinder(t, l)
+
+		ctx, cancel := context.WithCancel(t.Context())
+		start := time.Now()
+		done := make(chan error, 1)
+		go func() {
+			_, err := f.Search(ctx, orbitQuery())
+			done <- err
+		}()
+		time.Sleep(3 * time.Second) // alpha at 0s, beta hedged at 2s
+		cancel()
+		if err := <-done; !errors.Is(err, context.Canceled) {
+			t.Errorf("Search returned %v, want context.Canceled", err)
+		}
+		if took := time.Since(start); took != 3*time.Second {
+			t.Errorf("Search returned after %v, want 3s", took)
+		}
+		wantCalls(t, l, alpha, beta)
+	})
 }

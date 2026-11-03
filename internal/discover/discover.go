@@ -18,6 +18,7 @@ import (
 	"sort"
 	"strings"
 	"sync"
+	"time"
 
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
@@ -100,26 +101,41 @@ type Report struct {
 // nothing, as opposed to failing to reach some sources.
 func (r Report) Absent() bool { return len(r.Results) == 0 && len(r.Failures) == 0 }
 
+// DefaultHedgeDelay is how long a copy may go unanswered before the next copy
+// in its set is started alongside it.
+const DefaultHedgeDelay = 2 * time.Second
+
 // Options tunes a Finder. The zero value is ready to use.
-type Options struct{}
+type Options struct {
+	// HedgeDelay is how long to wait on a copy before also starting the next
+	// one. Zero means DefaultHedgeDelay; a negative value never hedges, so
+	// each copy is waited for until it answers.
+	HedgeDelay time.Duration
+}
 
 // Finder runs searches.
 //
 // Targets that look for the same file on different mirrors form a copy set
 // (see buildCopySets). Each copy set is walked in its own goroutine, one copy
 // at a time, and stops at the first copy with a match, so a product served by
-// several mirrors costs one listing when the first mirror has it. Every other
-// limit is left to the transport: per-host slots bound what reaches each
-// server, however many copy sets a query fans out to.
+// several mirrors costs one listing when the first mirror has it. A copy that
+// is slow to answer is hedged (see walkCopySet). Every other limit is left to
+// the transport: per-host slots bound what reaches each server, however many
+// copy sets a query fans out to.
 type Finder struct {
 	lister  Lister
 	planner *plan.Planner
-	opts    Options
+	// hedge is Options.HedgeDelay resolved: never zero, negative for never.
+	hedge time.Duration
 }
 
 // New returns a Finder that lists through l.
 func New(p *plan.Planner, l Lister, o Options) *Finder {
-	return &Finder{lister: l, planner: p, opts: o}
+	hedge := o.HedgeDelay
+	if hedge == 0 {
+		hedge = DefaultHedgeDelay
+	}
+	return &Finder{lister: l, planner: p, hedge: hedge}
 }
 
 // Query describes a search.
@@ -142,13 +158,19 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 		return Report{}, nil
 	}
 
+	// Hedged copies that lose are not waited for. Cancelling on return ends
+	// any listing still in flight; the memo runs every listing under this
+	// ctx, so no copy set can cancel a listing another set shares.
+	ctx, cancel := context.WithCancel(ctx)
+	defer cancel()
+
 	ls := newListings(f.lister)
 	// Each set writes only its own slot, so results come back in set order
 	// whatever order the goroutines finish in, and dedupe below is stable.
 	outcomes := make([]walkOutcome, len(sets))
 	var wg sync.WaitGroup
 	for i := range sets {
-		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls) })
+		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls, f.hedge) })
 	}
 	wg.Wait()
 	// A cancelled or timed-out search is an error, not a report of partial
@@ -201,32 +223,86 @@ type listFailure struct {
 // copy never ends the search. Failures are kept only when no copy matched, so
 // a set that found its file does not report the mirrors it skipped past, and
 // Report.Absent still means "every source answered and none had it".
-func walkCopySet(ctx context.Context, s copySet, ls *listings) walkOutcome {
+//
+// A copy that has not answered within hedge is not cancelled: the next copy is
+// started alongside it, and the first copy to answer with a match wins, even
+// if a copy earlier in the order answers later. A negative hedge waits on each
+// copy until it answers. Copies still running when the set ends are left to
+// finish or to be cancelled with ctx; their outcomes go to a buffered channel
+// nobody reads, so they never block.
+func walkCopySet(ctx context.Context, s copySet, ls *listings, hedge time.Duration) walkOutcome {
+	outcomes := make(chan copyOutcome, len(s.targets))
+	next, running := 0, 0
+	startNext := func() {
+		t := s.targets[next]
+		next++
+		running++
+		go func() { outcomes <- tryCopy(ctx, t, ls) }()
+	}
+
 	var failures []listFailure
-	for _, t := range s.targets {
-		if ctx.Err() != nil {
-			break // Search reports the cancellation; don't dial the rest
+	startNext()
+	for running > 0 {
+		// The hedge timer runs from the most recent start, and only while
+		// there is a copy left to start.
+		var timer *time.Timer
+		var hedged <-chan time.Time
+		if hedge >= 0 && next < len(s.targets) {
+			timer = time.NewTimer(hedge)
+			hedged = timer.C
 		}
-		addr := targetAddr(t)
-		entries, err := ls.list(ctx, addr, t.Dir)
-		if err != nil {
-			// An absent directory is a normal negative result for a date a
-			// center has not published; anything else is a real failure.
-			if !errors.Is(err, transport.ErrNotFound) {
-				failures = append(failures, listFailure{
-					key: listingKey(addr, t.Dir),
-					Failure: Failure{
-						Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: err,
-					},
-				})
-			}
+		var o copyOutcome
+		select {
+		case o = <-outcomes:
+			running--
+		case <-hedged:
+			startNext()
 			continue
+		case <-ctx.Done():
 		}
-		if found := matchTarget(t, entries); len(found) > 0 {
-			return walkOutcome{results: found}
+		if timer != nil {
+			timer.Stop()
+		}
+		if ctx.Err() != nil {
+			return walkOutcome{} // Search reports the cancellation; don't dial the rest
+		}
+		if len(o.found) > 0 {
+			return walkOutcome{results: o.found}
+		}
+		if o.failure != nil {
+			failures = append(failures, *o.failure)
+		}
+		if next < len(s.targets) {
+			startNext()
 		}
 	}
 	return walkOutcome{failures: failures}
+}
+
+// copyOutcome is what listing one copy found: matches, a failure, or neither.
+type copyOutcome struct {
+	found   []Result
+	failure *listFailure
+}
+
+// tryCopy lists one copy and matches its filename against the listing.
+func tryCopy(ctx context.Context, t *plan.Target, ls *listings) copyOutcome {
+	addr := targetAddr(t)
+	entries, err := ls.list(ctx, addr, t.Dir)
+	if err != nil {
+		// An absent directory is a normal negative result for a date a
+		// center has not published; anything else is a real failure.
+		if errors.Is(err, transport.ErrNotFound) {
+			return copyOutcome{}
+		}
+		return copyOutcome{failure: &listFailure{
+			key: listingKey(addr, t.Dir),
+			Failure: Failure{
+				Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: err,
+			},
+		}}
+	}
+	return copyOutcome{found: matchTarget(t, entries)}
 }
 
 // listings memoises directory listings for one Search, so a host+dir shared by
