@@ -9,6 +9,7 @@ import (
 	"slices"
 	"strings"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"testing/fstest"
 	"testing/synctest"
@@ -337,21 +338,17 @@ func TestFirstMirrorsVariantsWin(t *testing.T) {
 	wantCalls(t, l, echo)
 }
 
-// after answers with then once d has passed, ignoring cancellation, as a slow
-// server that does not notice the caller has gone would.
+// after answers with then once d has passed, or returns ctx.Err() if the
+// search is cancelled first, as the real lister does.
 func after(d time.Duration, then func(context.Context) ([]transport.Entry, error)) func(context.Context) ([]transport.Entry, error) {
 	return func(ctx context.Context) ([]transport.Entry, error) {
-		time.Sleep(d)
-		return then(ctx)
+		select {
+		case <-time.After(d):
+			return then(ctx)
+		case <-ctx.Done():
+			return nil, ctx.Err()
+		}
 	}
-}
-
-// drain lets the fake clock run until every copy Search left running has
-// answered. Those copies ignore cancellation, so they outlive Search; their
-// answers must land without blocking, or the bubble would not empty.
-func drain() {
-	time.Sleep(time.Minute)
-	synctest.Wait()
 }
 
 // timedSearch runs q under synctest's fake clock and reports how long it took.
@@ -378,7 +375,6 @@ func TestSlowMirrorIsHedged(t *testing.T) {
 			t.Errorf("Search took %v, want 2s", took)
 		}
 		wantCalls(t, l, alpha, beta)
-		drain()
 	})
 }
 
@@ -397,15 +393,17 @@ func TestHedgeKeepsFirstCopyRunning(t *testing.T) {
 			t.Errorf("Search took %v, want 3s: it must not wait for beta", took)
 		}
 		wantCalls(t, l, alpha, beta)
-		drain()
 	})
 }
 
+// alpha would answer with the file one tick after beta does. The walk returns
+// on beta's answer at once, in the same instant, so alpha's match never
+// reaches it: Search cancels alpha instead.
 func TestEarlierCopyAnsweringLateDoesNotReplaceWinner(t *testing.T) {
 	defer goleak.VerifyNone(t)
 	synctest.Test(t, func(t *testing.T) {
 		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
-			alpha: after(5*time.Second, has(orbit05M)),
+			alpha: after(2*time.Second+time.Nanosecond, has(orbit05M)),
 			beta:  has(orbit05M),
 		}}
 		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
@@ -414,7 +412,6 @@ func TestEarlierCopyAnsweringLateDoesNotReplaceWinner(t *testing.T) {
 			t.Errorf("Search took %v, want 2s", took)
 		}
 		wantCalls(t, l, alpha, beta)
-		drain()
 	})
 }
 
@@ -465,5 +462,95 @@ func TestCancelDuringHedge(t *testing.T) {
 			t.Errorf("Search returned after %v, want 3s", took)
 		}
 		wantCalls(t, l, alpha, beta)
+	})
+}
+
+// A copy that lost a hedge is cancelled and waited for before Search returns.
+func TestLosingCopyIsCancelledBeforeSearchReturns(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		var cancelled atomic.Bool
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: func(ctx context.Context) ([]transport.Entry, error) {
+				<-ctx.Done()
+				cancelled.Store(true)
+				return nil, ctx.Err()
+			},
+			beta: has(orbit05M),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, beta, orbit05M)
+		if took != 2*time.Second {
+			t.Errorf("Search took %v, want 2s", took)
+		}
+		if !cancelled.Load() {
+			t.Error("Search returned before the losing copy saw cancellation")
+		}
+	})
+}
+
+// alpha fails at 3s, after beta was hedged in at 2s and before beta finds the
+// file at 4s. The set found its file, so alpha's failure is not reported.
+func TestHedgedSetWithMatchReportsNoFailures(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha: after(3*time.Second, fails(errors.New("refused"))),
+			beta:  after(2*time.Second, has(orbit05M)),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, beta, orbit05M)
+		if took != 4*time.Second {
+			t.Errorf("Search took %v, want 4s", took)
+		}
+		if len(rep.Failures) != 0 {
+			t.Errorf("a copy set that found its file reported failures: %v", rep.Failures)
+		}
+		// alpha's failure at 3s started AAFTPS, which said not found.
+		wantCalls(t, l, alpha, beta, aaftps)
+	})
+}
+
+func TestExhaustedHedgedSetReportsEveryFailure(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		refused := errors.New("refused")
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha:  after(5*time.Second, fails(refused)),
+			beta:   fails(refused),
+			aaftps: fails(refused),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		if len(rep.Results) != 0 {
+			t.Errorf("got %d results, want 0", len(rep.Results))
+		}
+		if len(rep.Failures) != 3 {
+			t.Errorf("got %d failures, want 3: %v", len(rep.Failures), rep.Failures)
+		}
+		if rep.Absent() {
+			t.Error("unreachable mirrors must not read as a clean absence")
+		}
+		if took != 5*time.Second {
+			t.Errorf("Search took %v, want 5s", took)
+		}
+	})
+}
+
+// beta, hedged in at 2s, misses at once while alpha is still running; the
+// miss starts AAFTPS in the same instant rather than at the next hedge.
+func TestMissDuringHedgeStartsNextCopyAtOnce(t *testing.T) {
+	defer goleak.VerifyNone(t)
+	synctest.Test(t, func(t *testing.T) {
+		l := &fakeLister{script: map[string]func(context.Context) ([]transport.Entry, error){
+			alpha:  after(10*time.Second, has(orbit05M)),
+			beta:   fails(transport.ErrNotFound),
+			aaftps: has(orbit05M),
+		}}
+		rep, took := timedSearch(t, mirrorFinder(t, l), orbitQuery())
+		wantOneResult(t, rep, "ftp://aaftps.test", orbit05M)
+		if took != 2*time.Second {
+			t.Errorf("Search took %v, want 2s", took)
+		}
+		wantCalls(t, l, alpha, beta, aaftps)
 	})
 }

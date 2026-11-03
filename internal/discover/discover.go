@@ -93,7 +93,9 @@ type Report struct {
 	// Failures lists directories that could not be listed. A non-empty
 	// Failures with empty Results means "could not tell", not "nothing there".
 	Failures []Failure
-	// Listed counts the unique directories successfully listed.
+	// Listed counts the unique directories successfully listed. It includes
+	// listings by hedged copies that lost but answered before Search
+	// cancelled them, so it can exceed the copies a result came from.
 	Listed int
 }
 
@@ -158,11 +160,14 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 		return Report{}, nil
 	}
 
-	// Hedged copies that lose are not waited for. Cancelling on return ends
-	// any listing still in flight; the memo runs every listing under this
-	// ctx, so no copy set can cancel a listing another set shares.
+	// Hedged copies that lose are cancelled once every set has its outcome,
+	// then waited for, so no listing outlives Search. The memo runs every
+	// listing under this ctx, never a per-copy one, so no copy set can cancel
+	// a listing another set shares.
+	caller := ctx
 	ctx, cancel := context.WithCancel(ctx)
 	defer cancel()
+	var copies sync.WaitGroup
 
 	ls := newListings(f.lister)
 	// Each set writes only its own slot, so results come back in set order
@@ -170,12 +175,17 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	outcomes := make([]walkOutcome, len(sets))
 	var wg sync.WaitGroup
 	for i := range sets {
-		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls, f.hedge) })
+		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls, f.hedge, &copies) })
 	}
 	wg.Wait()
+	// Cancel before waiting: a loser still listing a slow mirror would
+	// otherwise hold up the return until it answered.
+	cancel()
+	copies.Wait()
 	// A cancelled or timed-out search is an error, not a report of partial
 	// failures: the caller must not read "nothing found" out of "gave up".
-	if err := ctx.Err(); err != nil {
+	// Our own cancel above does not count.
+	if err := caller.Err(); err != nil {
 		return Report{}, err
 	}
 
@@ -227,17 +237,17 @@ type listFailure struct {
 // A copy that has not answered within hedge is not cancelled: the next copy is
 // started alongside it, and the first copy to answer with a match wins, even
 // if a copy earlier in the order answers later. A negative hedge waits on each
-// copy until it answers. Copies still running when the set ends are left to
-// finish or to be cancelled with ctx; their outcomes go to a buffered channel
-// nobody reads, so they never block.
-func walkCopySet(ctx context.Context, s copySet, ls *listings, hedge time.Duration) walkOutcome {
+// copy until it answers. Copies still running when the set ends keep running
+// until Search cancels ctx and waits on copies; their outcomes go to a
+// buffered channel nobody reads, so they never block.
+func walkCopySet(ctx context.Context, s copySet, ls *listings, hedge time.Duration, copies *sync.WaitGroup) walkOutcome {
 	outcomes := make(chan copyOutcome, len(s.targets))
 	next, running := 0, 0
 	startNext := func() {
 		t := s.targets[next]
 		next++
 		running++
-		go func() { outcomes <- tryCopy(ctx, t, ls) }()
+		copies.Go(func() { outcomes <- tryCopy(ctx, t, ls) })
 	}
 
 	var failures []listFailure
