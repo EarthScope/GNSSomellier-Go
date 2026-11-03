@@ -13,7 +13,7 @@ import (
 	"github.com/EarthScope/GNSSomellier-Go/internal/bundle"
 	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
 	"github.com/EarthScope/GNSSomellier-Go/internal/fetch"
-	"github.com/EarthScope/GNSSomellier-Go/internal/lock"
+	"github.com/EarthScope/GNSSomellier-Go/internal/lockfile"
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
 	"github.com/EarthScope/GNSSomellier-Go/internal/workspace"
@@ -148,7 +148,7 @@ func TestDownloadWritesVerifiedFileAndSidecar(t *testing.T) {
 	}
 
 	// The sidecar must record a hash that validates.
-	rec, err := lock.ReadSidecar(want)
+	rec, err := lockfile.ReadSidecar(want)
 	if err != nil || rec == nil {
 		t.Fatalf("no sidecar written: %v", err)
 	}
@@ -158,7 +158,7 @@ func TestDownloadWritesVerifiedFileAndSidecar(t *testing.T) {
 	if rec.Size == nil || *rec.Size != int64(len(payload)) {
 		t.Errorf("sidecar size = %v, want %d", rec.Size, len(payload))
 	}
-	if v, err := lock.Verify(want); err != nil || v != lock.Verified {
+	if v, err := lockfile.Verify(want); err != nil || v != lockfile.Verified {
 		t.Errorf("Verify = %s (%v), want verified", v, err)
 	}
 }
@@ -236,11 +236,11 @@ func TestGzipIsExpandedAndArchiveDropped(t *testing.T) {
 	if _, err := os.Stat(plain + ".gz"); !os.IsNotExist(err) {
 		t.Error("gzip archive was left behind")
 	}
-	if _, err := os.Stat(lock.SidecarPath(plain + ".gz")); !os.IsNotExist(err) {
+	if _, err := os.Stat(lockfile.SidecarPath(plain + ".gz")); !os.IsNotExist(err) {
 		t.Error("archive sidecar was left behind")
 	}
 	// The expanded file must carry its own valid record.
-	if v, err := lock.Verify(plain); err != nil || v != lock.Verified {
+	if v, err := lockfile.Verify(plain); err != nil || v != lockfile.Verified {
 		t.Errorf("Verify = %s (%v), want verified", v, err)
 	}
 }

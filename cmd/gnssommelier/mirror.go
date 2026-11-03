@@ -12,7 +12,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/internal/app"
+	"github.com/EarthScope/GNSSomellier-Go/internal/client"
 	"github.com/EarthScope/GNSSomellier-Go/internal/flight"
 	"github.com/EarthScope/GNSSomellier-Go/internal/lease"
 	"github.com/EarthScope/GNSSomellier-Go/internal/manifest"
@@ -95,13 +95,13 @@ func cmdMirror(args []string) error {
 	cfg := common.config()
 	cfg.Alias = *alias
 	cfg.StagingBytes = *stagingBytes
-	client, err := app.New(cfg)
+	cl, err := client.New(cfg)
 	if err != nil {
 		return fail(err)
 	}
-	defer closeClient(client, log)
+	defer closeClient(cl, log)
 
-	root, ok := client.Workspace.Root(*alias)
+	root, ok := cl.Workspace.Root(*alias)
 	if !ok {
 		return fail(fmt.Errorf("no workspace %q", *alias))
 	}
@@ -116,11 +116,11 @@ func cmdMirror(args []string) error {
 	r, err := resolve.New(resolve.Config{
 		Set:           set,
 		Sink:          *alias,
-		Search:        client.Finder,
-		Fetch:         client.Fetcher,
+		Search:        cl.Finder,
+		Fetch:         cl.Fetcher,
 		Leases:        leases,
 		Manifests:     manifest.NewDir(root.Base),
-		References:    client.References,
+		References:    cl.References,
 		Owner:         owner(),
 		DatesInFlight: *datesInFlight,
 		DryRun:        *dryRun,
@@ -146,7 +146,7 @@ func cmdMirror(args []string) error {
 	} else {
 		printMirror(rep)
 	}
-	logSummary(log, rep, client, time.Since(began))
+	logSummary(log, rep, cl, time.Since(began))
 	return mirrorExit(rep)
 }
 
@@ -209,7 +209,7 @@ func mirrorExit(rep resolve.Report) error {
 	case rep.Count(resolve.Missing) > 0:
 		return &exitError{code: exitMissing, err: fmt.Errorf("%d date(s) missing required products",
 			rep.Count(resolve.Missing))}
-	case errors.Is(rep.Stopped, app.ErrRunDeadline):
+	case errors.Is(rep.Stopped, client.ErrRunDeadline):
 		left := rep.Count(resolve.NotStarted) + rep.Count(resolve.Cancelled)
 		if left > 0 {
 			return &exitError{code: exitIncomplete, err: fmt.Errorf("run deadline reached with %d date(s) left", left)}
@@ -290,7 +290,7 @@ func dateDetail(d resolve.DateResult) string {
 // logSummary emits one structured record per run: what happened to every date,
 // what was transferred, and how each host behaved. It is the line to alarm and
 // chart on.
-func logSummary(log *slog.Logger, rep resolve.Report, client *app.Client, elapsed time.Duration) {
+func logSummary(log *slog.Logger, rep resolve.Report, cl *client.Client, elapsed time.Duration) {
 	statuses := []resolve.Status{
 		resolve.Complete, resolve.AlreadyComplete, resolve.Resolved, resolve.Missing, resolve.Unreachable,
 		resolve.Failed, resolve.Held, resolve.Cancelled, resolve.NotStarted,
@@ -301,7 +301,7 @@ func logSummary(log *slog.Logger, rep resolve.Report, client *app.Client, elapse
 	}
 
 	var hosts []any
-	for _, h := range client.Pool.Stats() {
+	for _, h := range cl.Pool.Stats() {
 		if h.Dials == 0 && h.DialFailures == 0 && h.Reuses == 0 {
 			continue
 		}

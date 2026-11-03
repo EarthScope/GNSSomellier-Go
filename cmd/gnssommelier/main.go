@@ -20,7 +20,7 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/internal/app"
+	"github.com/EarthScope/GNSSomellier-Go/internal/client"
 	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
 	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
 	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
@@ -90,7 +90,7 @@ func main() {
 		case errors.As(err, &ee):
 			fmt.Fprintf(os.Stderr, "error: %v\n", ee.err)
 			os.Exit(ee.code)
-		case errors.Is(err, app.ErrShutdown), errors.Is(err, context.Canceled):
+		case errors.Is(err, client.ErrShutdown), errors.Is(err, context.Canceled):
 			fmt.Fprintln(os.Stderr, "cancelled")
 			os.Exit(130)
 		}
@@ -140,8 +140,8 @@ func defaultHealthFile() string {
 	return filepath.Join(dir, "gnssommelier", "hosts.json")
 }
 
-func (c *commonFlags) config() app.Config {
-	return app.Config{
+func (c *commonFlags) config() client.Config {
+	return client.Config{
 		BaseDir: c.baseDir, SpecDir: c.specDir, Transport: c.tr,
 		HedgeDelay: c.hedgeDelay, HealthFile: c.healthFile,
 	}
@@ -273,11 +273,11 @@ func cmdSearch(ctx context.Context, args []string) error {
 		return err
 	}
 
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 
 	q := discover.Query{
 		Request: plan.Request{
@@ -298,12 +298,12 @@ func cmdSearch(ctx context.Context, args []string) error {
 		if err != nil {
 			return err
 		}
-		rep, err = client.SearchRange(ctx, q, start, end, 24*time.Hour)
+		rep, err = cl.SearchRange(ctx, q, start, end, 24*time.Hour)
 		if err != nil {
 			return err
 		}
 	} else {
-		rep, err = client.Search(ctx, q)
+		rep, err = cl.Search(ctx, q)
 		if err != nil {
 			return err
 		}
@@ -383,13 +383,13 @@ func cmdDownload(ctx context.Context, args []string) error {
 		return err
 	}
 
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 
-	rep, err := client.Search(ctx, discover.Query{
+	rep, err := cl.Search(ctx, discover.Query{
 		Request: plan.Request{
 			Product: strings.ToUpper(rest[0]),
 			Date:    day,
@@ -419,7 +419,7 @@ func cmdDownload(ctx context.Context, args []string) error {
 		return nil
 	}
 
-	outs, err := client.Fetcher.All(ctx, picked, *sink)
+	outs, err := cl.Fetcher.All(ctx, picked, *sink)
 	if err != nil {
 		return err
 	}
@@ -458,16 +458,16 @@ func cmdCenters(args []string) error {
 	common.bind(fs)
 	fs.Parse(args)
 
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "ID\tPROTOCOL\tHOSTNAME\tPRODUCTS\tNAME")
-	for _, id := range client.Catalog.CenterIDs() {
-		c, _ := client.Catalog.Center(id)
+	for _, id := range cl.Catalog.CenterIDs() {
+		c, _ := cl.Catalog.Center(id)
 		var protos, hosts []string
 		for _, s := range c.Servers {
 			protos = append(protos, s.Protocol)
@@ -486,18 +486,18 @@ func cmdProducts(args []string) error {
 	common.bind(fs)
 	fs.Parse(args)
 
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
 	fmt.Fprintln(w, "PRODUCT\tVARIANTS\tCENTERS\tFILENAME TEMPLATE")
-	for _, id := range client.Catalog.ProductIDs() {
-		vars := client.Catalog.Variants(id)
+	for _, id := range cl.Catalog.ProductIDs() {
+		vars := cl.Catalog.Variants(id)
 		seen := map[string]bool{}
-		for _, o := range client.Catalog.Offerings(id) {
+		for _, o := range cl.Catalog.Offerings(id) {
 			seen[o.Center] = true
 		}
 		tmplStr := ""
@@ -526,15 +526,15 @@ func cmdClassify(args []string) error {
 		return errors.New("at least one filename is required")
 	}
 
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 
 	var unmatched int
 	for _, name := range names {
-		m, ok := client.Catalog.Classify(name, nil)
+		m, ok := cl.Catalog.Classify(name, nil)
 		if !ok {
 			unmatched++
 			fmt.Printf("%s\n  no matching product template\n", name)
@@ -566,16 +566,16 @@ func cmdCatalog(args []string) error {
 	fs.Parse(args)
 
 	began := time.Now()
-	client, err := app.New(common.config())
+	cl, err := client.New(common.config())
 	if err != nil {
 		return err
 	}
-	defer closeClient(client, slog.Default())
+	defer closeClient(cl, slog.Default())
 	elapsed := time.Since(began)
 
-	s := client.Catalog.Stats()
+	s := cl.Catalog.Stats()
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(w, "spec directory\t%s\n", client.SpecDir())
+	fmt.Fprintf(w, "spec directory\t%s\n", cl.SpecDir())
 	fmt.Fprintf(w, "load + resolve\t%s\n", elapsed.Round(time.Microsecond))
 	fmt.Fprintf(w, "fields\t%d\n", s.Fields)
 	fmt.Fprintf(w, "products\t%d\n", s.Products)
@@ -584,7 +584,7 @@ func cmdCatalog(args []string) error {
 	fmt.Fprintf(w, "servers\t%d\n", s.Servers)
 	fmt.Fprintf(w, "offerings held\t%d\n", s.Offerings)
 	fmt.Fprintf(w, "pin combinations\t%d\t(expanded lazily at plan time)\n", s.Combinations)
-	for _, r := range client.Workspace.Roots() {
+	for _, r := range cl.Workspace.Roots() {
 		fmt.Fprintf(w, "workspace %s\t%s\t(%d products)\n", r.Alias, r.Base, len(r.Products()))
 	}
 	return w.Flush()
@@ -709,7 +709,7 @@ func human(n int64) string {
 // closeClient closes c and logs, rather than returns, any error. Close only
 // releases pooled connections and saves the advisory host health record, so a
 // failure there must be visible but must not change the command's exit code.
-func closeClient(c *app.Client, log *slog.Logger) {
+func closeClient(c *client.Client, log *slog.Logger) {
 	if err := c.Close(); err != nil {
 		log.Warn("closing client", "err", err)
 	}

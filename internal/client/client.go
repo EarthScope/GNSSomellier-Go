@@ -1,10 +1,10 @@
-// Package app assembles the layers into a ready-to-use client.
+// Package client assembles the layers into a ready-to-use client.
 //
 // This is the one place that knows how spec loading, catalog resolution,
 // workspace registration, transport pooling, planning, discovery and fetching
 // fit together — the equivalent of GNSSClient.from_defaults, kept small enough
 // to read in one sitting.
-package app
+package client
 
 import (
 	"context"
