@@ -59,12 +59,7 @@ func New(cfg Config) (*Client, error) {
 		err   error
 	)
 	if cfg.SpecDir != "" {
-		var paths bundle.Paths
-		paths, err = bundle.FindIn(cfg.SpecDir)
-		if err != nil {
-			return nil, err
-		}
-		specs, err = bundle.LoadFrom(paths)
+		specs, err = bundle.LoadDir(cfg.SpecDir)
 	} else {
 		specs, err = bundle.Load()
 	}
@@ -119,7 +114,7 @@ func (c *Client) References(product, field string) bool {
 }
 
 // SpecDir reports where the specifications were loaded from.
-func (c *Client) SpecDir() string { return c.specs.Paths.Root }
+func (c *Client) SpecDir() string { return c.specs.Root }
 
 // Close releases pooled connections.
 func (c *Client) Close() error { return c.Pool.Close() }

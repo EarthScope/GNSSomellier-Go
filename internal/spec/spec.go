@@ -5,13 +5,16 @@
 // one-for-one so that a spec-authoring mistake surfaces here with a file and
 // field name rather than three layers deeper.
 //
-// The YAML files themselves are unchanged from the Python packages — this port
-// reuses gpm-specs as the single source of truth for spec data.
+// The YAML files themselves are unchanged from the Python packages. They are a
+// vendored copy of gpm-specs (see the specs package), read through an fs.FS so
+// the same loaders serve the embedded copy and an override directory.
 package spec
 
 import (
 	"fmt"
+	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"sort"
 	"strconv"
@@ -108,12 +111,12 @@ type ParamSpec struct {
 //
 // so the entries are merged in order, last write winning — the same thing the
 // Python loader's kw.update(entry) loop does.
-func LoadParams(path string) (*ParamSpec, error) {
+func LoadParams(fsys fs.FS, name string) (*ParamSpec, error) {
 	raw := map[string][]map[string]Str{}
-	if err := readYAML(path, &raw); err != nil {
+	if err := readYAMLFS(fsys, name, &raw); err != nil {
 		return nil, err
 	}
-	out := &ParamSpec{Source: path}
+	out := &ParamSpec{Source: name}
 	for _, name := range sortedKeys(raw) {
 		p := Param{Name: name}
 		for _, entry := range raw[name] {
@@ -131,7 +134,7 @@ func LoadParams(path string) (*ParamSpec, error) {
 		out.Params = append(out.Params, p)
 	}
 	if len(out.Params) == 0 {
-		return nil, fmt.Errorf("%s: no parameters declared", path)
+		return nil, fmt.Errorf("%s: no parameters declared", name)
 	}
 	return out, nil
 }
@@ -176,9 +179,9 @@ type FormatSpec struct {
 }
 
 // LoadFormats reads format_spec.yaml.
-func LoadFormats(path string) (*FormatSpec, error) {
+func LoadFormats(fsys fs.FS, name string) (*FormatSpec, error) {
 	raw := map[string]Format{}
-	if err := readYAML(path, &raw); err != nil {
+	if err := readYAMLFS(fsys, name, &raw); err != nil {
 		return nil, err
 	}
 	// Entries without a versions block are comments/metadata, not formats.
@@ -188,9 +191,9 @@ func LoadFormats(path string) (*FormatSpec, error) {
 		}
 	}
 	if len(raw) == 0 {
-		return nil, fmt.Errorf("%s: no formats declared", path)
+		return nil, fmt.Errorf("%s: no formats declared", name)
 	}
-	return &FormatSpec{Formats: raw, Source: path}, nil
+	return &FormatSpec{Formats: raw, Source: name}, nil
 }
 
 // ---------------------------------------------------------------------------
@@ -222,15 +225,15 @@ type ProductSpec struct {
 }
 
 // LoadProducts reads product_spec.yaml.
-func LoadProducts(path string) (*ProductSpec, error) {
+func LoadProducts(fsys fs.FS, name string) (*ProductSpec, error) {
 	var s ProductSpec
-	if err := readYAML(path, &s); err != nil {
+	if err := readYAMLFS(fsys, name, &s); err != nil {
 		return nil, err
 	}
 	if len(s.Products) == 0 {
-		return nil, fmt.Errorf("%s: no products declared", path)
+		return nil, fmt.Errorf("%s: no products declared", name)
 	}
-	s.Source = path
+	s.Source = name
 	return &s, nil
 }
 
@@ -290,29 +293,29 @@ type CenterSpec struct {
 }
 
 // LoadCenter reads one centers/*.yaml file.
-func LoadCenter(path string) (*CenterSpec, error) {
+func LoadCenter(fsys fs.FS, name string) (*CenterSpec, error) {
 	var s CenterSpec
-	if err := readYAML(path, &s); err != nil {
+	if err := readYAMLFS(fsys, name, &s); err != nil {
 		return nil, err
 	}
 	if s.ID == "" {
-		return nil, fmt.Errorf("%s: center is missing an id", path)
+		return nil, fmt.Errorf("%s: center is missing an id", name)
 	}
-	s.Source = path
+	s.Source = name
 	return &s, nil
 }
 
 // LoadCenterDir reads every *.yaml in dir, sorted by filename so that catalog
 // construction is deterministic.
-func LoadCenterDir(dir string) ([]*CenterSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+func LoadCenterDir(fsys fs.FS, dir string) ([]*CenterSpec, error) {
+	paths, err := fs.Glob(fsys, path.Join(dir, "*.yaml"))
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(paths)
 	out := make([]*CenterSpec, 0, len(paths))
 	for _, p := range paths {
-		s, err := LoadCenter(p)
+		s, err := LoadCenter(fsys, p)
 		if err != nil {
 			return nil, err
 		}
@@ -345,28 +348,29 @@ type LocalSpec struct {
 }
 
 // LoadLocal reads one local layout YAML file.
-func LoadLocal(path string) (*LocalSpec, error) {
+func LoadLocal(fsys fs.FS, name string) (*LocalSpec, error) {
 	var s LocalSpec
-	if err := readYAML(path, &s); err != nil {
+	if err := readYAMLFS(fsys, name, &s); err != nil {
 		return nil, err
 	}
 	if s.Name == "" {
-		return nil, fmt.Errorf("%s: local spec is missing a name", path)
+		return nil, fmt.Errorf("%s: local spec is missing a name", name)
 	}
-	s.Source = path
+	s.Source = name
 	return &s, nil
 }
 
-// LoadLocalDir reads every *.yaml in dir, sorted by filename.
-func LoadLocalDir(dir string) ([]*LocalSpec, error) {
-	paths, err := filepath.Glob(filepath.Join(dir, "*.yaml"))
+// LoadLocalDir reads every *.yaml in dir, sorted by filename. A missing or
+// empty directory yields an empty slice: local layouts are optional.
+func LoadLocalDir(fsys fs.FS, dir string) ([]*LocalSpec, error) {
+	paths, err := fs.Glob(fsys, path.Join(dir, "*.yaml"))
 	if err != nil {
 		return nil, err
 	}
 	sort.Strings(paths)
 	out := make([]*LocalSpec, 0, len(paths))
 	for _, p := range paths {
-		s, err := LoadLocal(p)
+		s, err := LoadLocal(fsys, p)
 		if err != nil {
 			return nil, err
 		}
@@ -411,8 +415,8 @@ type DependencySpec struct {
 // LoadDependencies reads one dependency spec YAML file.
 func LoadDependencies(path string) (*DependencySpec, error) {
 	var s DependencySpec
-	if err := readYAML(path, &s); err != nil {
-		return nil, err
+	if err := readYAMLFS(os.DirFS(filepath.Dir(path)), filepath.Base(path), &s); err != nil {
+		return nil, fmt.Errorf("%s: %w", path, err)
 	}
 	if s.Name == "" {
 		return nil, fmt.Errorf("%s: dependency spec is missing a name", path)
@@ -423,13 +427,13 @@ func LoadDependencies(path string) (*DependencySpec, error) {
 
 // ---------------------------------------------------------------------------
 
-func readYAML(path string, dst any) error {
-	b, err := os.ReadFile(path)
+func readYAMLFS(fsys fs.FS, name string, dst any) error {
+	b, err := fs.ReadFile(fsys, name)
 	if err != nil {
 		return err
 	}
 	if err := yaml.Unmarshal(b, dst); err != nil {
-		return fmt.Errorf("%s: %w", path, err)
+		return fmt.Errorf("%s: %w", name, err)
 	}
 	return nil
 }
