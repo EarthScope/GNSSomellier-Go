@@ -52,8 +52,16 @@ in memory.
    address. Success and "not found" count as reachable. Any other error counts
    as unreachable, except `transport.ErrCircuitOpen` and caller cancellation,
    which are not recorded. A host is **down** when its most recent outcome was
-   unreachable and that outcome is under **6 h** old. Down hosts are tried
-   last, never skipped. The record is a JSON file, written atomically at
+   unreachable and that outcome is under **6 h** old. Remote copies on a down
+   host are **skipped**: not contacted, not hedged into and not recorded
+   (skipping does not extend the window). Each skip is a failure wrapping
+   `discover.ErrHostDown`, reported under requirement 6 like any other, so a
+   copy set left with only skipped copies is unreachable (retryable), never
+   absent. Workspace copies are never skipped. Once the 6 h window lapses the
+   host is tried again; delete the health file or pass `-health-file ""` to
+   force a retry sooner. (Amended 2026-11-02 after the live check: tried-last
+   still waited 60-74 s on dead hosts for every product variant no healthy
+   mirror publishes.) The record is a JSON file, written atomically at
    `Client.Close`. By default it lives at
    `os.UserCacheDir()/gnssommelier/hosts.json`. A missing, corrupt or
    unwritable file never fails a run.
@@ -68,6 +76,9 @@ copy that matches anything wins. A later mirror that also has a file the user's
 preferences would rank higher is not consulted. The same-file identity holds
 for every product in the current specs, whose long IGS names fully determine
 content.
+
+A product that only a down mirror holds is reported unreachable, not fetched,
+until that host's 6 h window lapses or the health file is cleared.
 
 ## Out of scope
 

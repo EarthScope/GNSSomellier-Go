@@ -59,7 +59,7 @@ func TestCopySetOrder(t *testing.T) {
 		"DDD@ftp://a.test",    // center before address
 		"DDD@ftp://b.test",    // address breaks the tie
 		"BBB@ftp://y.test",    // ftps after ftp, though BBB sorts first
-		"AAA@ftp://down.test", // down goes last, never skipped
+		"AAA@ftp://down.test", // down goes last (walkCopySet then skips it)
 	}
 	if got := centersOf(sets[0]); !slices.Equal(got, want) {
 		t.Errorf("order\n got %v\nwant %v", got, want)

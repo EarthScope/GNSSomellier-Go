@@ -103,6 +103,10 @@ type Report struct {
 // nothing, as opposed to failing to reach some sources.
 func (r Report) Absent() bool { return len(r.Results) == 0 && len(r.Failures) == 0 }
 
+// ErrHostDown is the error of a copy that was not contacted because its host
+// was unreachable in a recent run (see HostHealth.Down).
+var ErrHostDown = errors.New("skipped: host unreachable in a recent run")
+
 // DefaultHedgeDelay is how long a copy may go unanswered before the next copy
 // in its set is started alongside it.
 const DefaultHedgeDelay = 2 * time.Second
@@ -113,16 +117,18 @@ type Options struct {
 	// one. Zero means DefaultHedgeDelay; a negative value never hedges, so
 	// each copy is waited for until it answers.
 	HedgeDelay time.Duration
-	// Health, when set, orders each copy set so hosts it reports down are
-	// tried last, and receives the outcome of every listing. Nil orders by
-	// protocol alone and records nothing.
+	// Health, when set, names hosts to skip: a remote copy on a host it
+	// reports down is not contacted and counts as a failure (ErrHostDown).
+	// It receives the outcome of every listing made. Nil skips nothing and
+	// records nothing.
 	Health HostHealth
 }
 
 // HostHealth remembers which hosts have been unreachable. *health.Store
 // satisfies it.
 type HostHealth interface {
-	// Down reports whether addr should be tried after hosts not marked down.
+	// Down reports whether addr was unreachable recently enough that remote
+	// copies on it are skipped.
 	Down(addr string) bool
 	// Observe records that a listing on addr reached the host or did not.
 	Observe(addr string, reachable bool)
@@ -193,7 +199,7 @@ func (f *Finder) Search(ctx context.Context, q Query) (Report, error) {
 	outcomes := make([]walkOutcome, len(sets))
 	var wg sync.WaitGroup
 	for i := range sets {
-		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], ls, f.hedge, &copies) })
+		wg.Go(func() { outcomes[i] = walkCopySet(ctx, sets[i], down, ls, f.hedge, &copies) })
 	}
 	wg.Wait()
 	// Cancel before waiting: a loser still listing a slow mirror would
@@ -252,30 +258,55 @@ type listFailure struct {
 // a set that found its file does not report the mirrors it skipped past, and
 // Report.Absent still means "every source answered and none had it".
 //
+// A remote copy whose host down reports is skipped: it is never contacted,
+// started or hedged into, and it is not observed by the health store, so
+// skipping does not extend the host's down window. Each skip counts as a
+// failure wrapping ErrHostDown, reported like any other only when no copy
+// matched, so a set left with nothing but skipped copies is unreachable, not
+// absent. Workspace copies are never skipped. down may be nil.
+//
 // A copy that has not answered within hedge is not cancelled: the next copy is
 // started alongside it, and the first copy to answer with a match wins, even
 // if a copy earlier in the order answers later. A negative hedge waits on each
 // copy until it answers. Copies still running when the set ends keep running
 // until Search cancels ctx and waits on copies; their outcomes go to a
 // buffered channel nobody reads, so they never block.
-func walkCopySet(ctx context.Context, s copySet, ls *listings, hedge time.Duration, copies *sync.WaitGroup) walkOutcome {
-	outcomes := make(chan copyOutcome, len(s.targets))
+func walkCopySet(ctx context.Context, s copySet, down func(addr string) bool, ls *listings, hedge time.Duration, copies *sync.WaitGroup) walkOutcome {
+	var live []*plan.Target
+	var skipped []listFailure
+	for _, t := range s.targets {
+		addr := targetAddr(t)
+		if down != nil && !t.Offering.Local && down(addr) {
+			skipped = append(skipped, listFailure{
+				key: listingKey(addr, t.Dir),
+				Failure: Failure{
+					Center: t.Offering.Center, Host: t.Host(), Dir: t.Dir, Err: ErrHostDown,
+				},
+			})
+			continue
+		}
+		live = append(live, t)
+	}
+
+	outcomes := make(chan copyOutcome, len(live))
 	next, running := 0, 0
 	startNext := func() {
-		t := s.targets[next]
+		t := live[next]
 		next++
 		running++
 		copies.Go(func() { outcomes <- tryCopy(ctx, t, ls) })
 	}
 
 	var failures []listFailure
-	startNext()
+	if len(live) > 0 {
+		startNext()
+	}
 	for running > 0 {
 		// The hedge timer runs from the most recent start, and only while
 		// there is a copy left to start.
 		var timer *time.Timer
 		var hedged <-chan time.Time
-		if hedge >= 0 && next < len(s.targets) {
+		if hedge >= 0 && next < len(live) {
 			timer = time.NewTimer(hedge)
 			hedged = timer.C
 		}
@@ -300,11 +331,11 @@ func walkCopySet(ctx context.Context, s copySet, ls *listings, hedge time.Durati
 		if o.failure != nil {
 			failures = append(failures, *o.failure)
 		}
-		if next < len(s.targets) {
+		if next < len(live) {
 			startNext()
 		}
 	}
-	return walkOutcome{failures: failures}
+	return walkOutcome{failures: append(failures, skipped...)}
 }
 
 // copyOutcome is what listing one copy found: matches, a failure, or neither.

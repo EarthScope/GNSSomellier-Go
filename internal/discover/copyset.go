@@ -27,7 +27,8 @@ func targetAddr(t *plan.Target) string {
 
 // buildCopySets groups targets into copy sets and orders each set: workspace
 // targets first, then hosts down reports reachable, then by protocolRank, then
-// by center ID and host address so the order is total.
+// by center ID and host address so the order is total. Down remote copies stay
+// in the set, last; walkCopySet skips them and reports each as ErrHostDown.
 //
 // Sets keep the order in which their first target appears in targets. The
 // planner emits local offerings first, so a set holding an on-disk copy is

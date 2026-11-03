@@ -1,7 +1,8 @@
 // Package health remembers which mirror hosts were unreachable, across runs, so
-// discovery can try them last instead of paying their timeout first every time.
+// discovery can skip them instead of paying their timeout on every run.
 //
-// The record is advisory. A host marked down is still tried, only later, and a
+// The record is advisory. A host marked down is skipped and reported as
+// unreachable until DownFor after its latest failure, then tried again; a
 // missing, corrupt or unwritable file never fails a run: Open falls back to an
 // empty store and Save reports its error for the caller to log and ignore.
 package health
