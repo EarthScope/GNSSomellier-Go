@@ -5,8 +5,8 @@ import (
 	"sort"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/spec"
-	"github.com/EarthScope/gnssommelier/internal/tmpl"
+	"github.com/EarthScope/GNSSomellier-Go/internal/spec"
+	"github.com/EarthScope/GNSSomellier-Go/internal/tmpl"
 )
 
 // ComputeFn derives a field value from a processing date.

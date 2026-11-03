@@ -3,7 +3,7 @@ package plan
 import (
 	"sort"
 
-	"github.com/EarthScope/gnssommelier/internal/tmpl"
+	"github.com/EarthScope/GNSSomellier-Go/internal/tmpl"
 )
 
 // Bindings is a two-level view of the field values bound for one target.

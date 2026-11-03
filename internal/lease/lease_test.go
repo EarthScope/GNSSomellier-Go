@@ -8,7 +8,7 @@ import (
 	"testing/synctest"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/lease"
+	"github.com/EarthScope/GNSSomellier-Go/internal/lease"
 )
 
 func store(t *testing.T) *lease.Dir {

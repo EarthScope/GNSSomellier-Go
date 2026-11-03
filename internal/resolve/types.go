@@ -8,8 +8,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/EarthScope/gnssommelier/internal/discover"
-	"github.com/EarthScope/gnssommelier/internal/spec"
+	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
+	"github.com/EarthScope/GNSSomellier-Go/internal/spec"
 )
 
 // Set is a fetch set: the products to keep complete for each date, with the

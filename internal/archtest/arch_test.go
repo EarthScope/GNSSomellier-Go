@@ -14,7 +14,7 @@ import (
 	"testing"
 )
 
-const module = "github.com/EarthScope/gnssommelier"
+const module = "github.com/EarthScope/GNSSomellier-Go"
 
 // layer assigns every internal package a rank. A package may import packages of
 // its own rank or lower, never higher.
