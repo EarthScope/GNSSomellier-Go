@@ -290,8 +290,7 @@ OROGRAPHY_1X1 and OROGRAPHY_5X5 are offered by VMF but have no collection, so
 they cannot be stored locally (see the TODO in `cache_config.yaml`).
 
 **Provenance** is written per file, as a `<file>_prov.json` sidecar next to
-the product. There are no dependency lockfiles, and Local storage is a local
-directory, not an S3 `base_dir`.
+the product. Local storage is a local directory, not an S3 `base_dir`.
 
 ---
 
