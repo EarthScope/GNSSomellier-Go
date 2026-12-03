@@ -1,0 +1,572 @@
+[
+  {
+    "product": "ATTATX",
+    "variants": [
+      {
+        "key": "ATTATX/1/default",
+        "filename": "{REFFRAME}.atx",
+        "pins": {},
+        "patterns": {
+          "REFFRAME": "igs[0-9A-Z]{2}"
+        }
+      },
+      {
+        "key": "ATTATX/1/archive",
+        "filename": "{REFFRAME}_{GPSWEEK}.atx",
+        "pins": {},
+        "patterns": {
+          "GPSWEEK": "\\d{4}",
+          "REFFRAME": "igs[0-9A-Z]{2}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "ATTOBX",
+    "variants": [
+      {
+        "key": "ATTOBX/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "ATT",
+          "FMT": "OBX",
+          "LEN": "01D",
+          "SMP": "30S",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "BIA",
+    "variants": [
+      {
+        "key": "BIA/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "FMT": "BIA",
+          "LEN": "01D",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "CLOCK",
+    "variants": [
+      {
+        "key": "CLOCK/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "CLK",
+          "FMT": "CLK",
+          "LEN": "01D",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "ERP",
+    "variants": [
+      {
+        "key": "ERP/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "ERP",
+          "FMT": "ERP",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "IONEX",
+    "variants": [
+      {
+        "key": "IONEX/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "GIM",
+          "FMT": "INX",
+          "LEN": "01D",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "JPL_GNSS",
+    "variants": [
+      {
+        "key": "JPL_GNSS/1/default",
+        "filename": "{YYYY}-{MONTH}-{DAY}.{GNSSEXT}.gz",
+        "pins": {},
+        "patterns": {
+          "DAY": "\\d{2}",
+          "GNSSEXT": "(meta|eo|pcm|pos|tdp|wlpb)",
+          "MONTH": "\\d{2}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "JPL_GNSS_DONE",
+    "variants": [
+      {
+        "key": "JPL_GNSS_DONE/1/done",
+        "filename": "{YYYY}-{MONTH}-{DAY}.done",
+        "pins": {},
+        "patterns": {
+          "DAY": "\\d{2}",
+          "MONTH": "\\d{2}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "LEAP_SEC",
+    "variants": [
+      {
+        "key": "LEAP_SEC/1/default",
+        "filename": "leap.sec",
+        "pins": {},
+        "patterns": {}
+      }
+    ]
+  },
+  {
+    "product": "LEO_L1B",
+    "variants": [
+      {
+        "key": "LEO_L1B/1/default",
+        "filename": "{INSTRUMENT}_{YYYY}-{MONTH}-{DAY}_{SPACECRAFT}_{RELNUM}",
+        "pins": {},
+        "patterns": {
+          "DAY": "\\d{2}",
+          "INSTRUMENT": "[A-Z]{3}1B",
+          "MONTH": "\\d{2}",
+          "RELNUM": "\\d+\\..*",
+          "SPACECRAFT": "[CD]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "ORBIT",
+    "variants": [
+      {
+        "key": "ORBIT/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "ORB",
+          "FMT": "SP3",
+          "LEN": "01D",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "OROGRAPHY",
+    "variants": [
+      {
+        "key": "OROGRAPHY/1/default",
+        "filename": "orography_ell",
+        "pins": {},
+        "patterns": {}
+      }
+    ]
+  },
+  {
+    "product": "OROGRAPHY_1X1",
+    "variants": [
+      {
+        "key": "OROGRAPHY_1X1/1/orography",
+        "filename": "orography_ell_{RESOLUTION}",
+        "pins": {
+          "RESOLUTION": "1x1"
+        },
+        "patterns": {
+          "RESOLUTION": "(2\\.5x2|1x1|5x5)"
+        }
+      }
+    ]
+  },
+  {
+    "product": "OROGRAPHY_5X5",
+    "variants": [
+      {
+        "key": "OROGRAPHY_5X5/1/orography",
+        "filename": "orography_ell_{RESOLUTION}",
+        "pins": {
+          "RESOLUTION": "5x5"
+        },
+        "patterns": {
+          "RESOLUTION": "(2\\.5x2|1x1|5x5)"
+        }
+      }
+    ]
+  },
+  {
+    "product": "RINEX_MET",
+    "variants": [
+      {
+        "key": "RINEX_MET/2/meteorological",
+        "filename": "{SSSS}{DDD}0.{YY}m",
+        "pins": {
+          "T": "m"
+        },
+        "patterns": {
+          "DDD": "\\d{3}",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YY": "\\d{2}"
+        }
+      },
+      {
+        "key": "RINEX_MET/3/meteorological",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{D}M.rnx",
+        "pins": {
+          "T": "M"
+        },
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      },
+      {
+        "key": "RINEX_MET/4/meteorological",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{D}M.rnx",
+        "pins": {
+          "T": "M"
+        },
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "RINEX_NAV",
+    "variants": [
+      {
+        "key": "RINEX_NAV/2/navigation",
+        "filename": "{SSSS}{DDD}0.{YY}{T}",
+        "pins": {},
+        "patterns": {
+          "DDD": "\\d{3}",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "T": "\\b[ngh]\\b",
+          "YY": "\\d{2}"
+        }
+      },
+      {
+        "key": "RINEX_NAV/3/navigation",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{D}N.rnx",
+        "pins": {},
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      },
+      {
+        "key": "RINEX_NAV/4/navigation",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{D}N.rnx",
+        "pins": {},
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "RINEX_OBS",
+    "variants": [
+      {
+        "key": "RINEX_OBS/2/observation",
+        "filename": "{SSSS}{DDD}0.{YY}{T}",
+        "pins": {},
+        "patterns": {
+          "DDD": "\\d{3}",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "T": "\\b[dot]\\b",
+          "YY": "\\d{2}"
+        }
+      },
+      {
+        "key": "RINEX_OBS/3/observation",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{FRU}_{D}O.rnx",
+        "pins": {},
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "FRU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      },
+      {
+        "key": "RINEX_OBS/4/observation",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{FRU}_{D}O.rnx",
+        "pins": {},
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "\\b[GRECEJSM]\\b",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "FRU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "RNX3_BRDC",
+    "variants": [
+      {
+        "key": "RNX3_BRDC/3/navigation",
+        "filename": "{SSSS}{MONUMENT}{R}{CCC}_{S}_{YYYY}{DDD}{HH}{MM}_{DDU}_{D}N.rnx",
+        "pins": {
+          "DDU": "01D",
+          "S": "R",
+          "SSSS": "BRDC"
+        },
+        "patterns": {
+          "CCC": "[A-Za-z0-9]{3}",
+          "D": "[A-Z]",
+          "DDD": "\\d{3}",
+          "DDU": "\\d{2}[DHMS]",
+          "HH": "\\d{2}",
+          "MM": "\\d{2}",
+          "MONUMENT": "[0-9]",
+          "R": "[0-9]{1}",
+          "S": "[A-Z]",
+          "SSSS": "[A-Za-z0-9]{4}",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "SAT_PARAMS",
+    "variants": [
+      {
+        "key": "SAT_PARAMS/1/default",
+        "filename": "sat_parameters",
+        "pins": {},
+        "patterns": {}
+      }
+    ]
+  },
+  {
+    "product": "SINEX",
+    "variants": [
+      {
+        "key": "SINEX/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "SOL",
+          "FMT": "SNX",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "TROP",
+    "variants": [
+      {
+        "key": "TROP/1/default",
+        "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
+        "pins": {
+          "CNT": "TRO",
+          "FMT": "TRO",
+          "V": "0"
+        },
+        "patterns": {
+          "AAA": "[a-zA-Z0-9]{3}",
+          "CNT": "[A-Z]{3}",
+          "DDD": "\\d{3}",
+          "FMT": "[A-Z0-9]{3}",
+          "HH": "\\d{2}",
+          "LEN": "\\d{2}[DHMS]",
+          "MM": "\\d{2}",
+          "PPP": "[A-Z0-9]{3}",
+          "SMP": "\\d{2}[DHMS]",
+          "TTT": "[A-Z]{3}",
+          "V": "[0-9]",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  },
+  {
+    "product": "VMF",
+    "variants": [
+      {
+        "key": "VMF/1/default",
+        "filename": "{PRODUCT}_{YYYY}{MONTH}{DAY}.{VMFHH}",
+        "pins": {},
+        "patterns": {
+          "DAY": "\\d{2}",
+          "MONTH": "\\d{2}",
+          "PRODUCT": "[A-Za-z0-9]+",
+          "VMFHH": "H(?:00|06|12|18)",
+          "YYYY": "\\d{4}"
+        }
+      }
+    ]
+  }
+]

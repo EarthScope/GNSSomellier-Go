@@ -22,44 +22,38 @@ var layer = map[string]int{
 	// Data: embedded spec YAML, no imports beyond embed.
 	"specs": 0,
 	// Primitives.
-	"internal/tmpl":   0,
-	"internal/flight": 0,
+	"pkg/template":       0,
+	"internal/flight":    0,
 	// Specification decoding.
-	"internal/spec": 1,
+	"pkg/specifications": 1,
 	// Pure core: resolution, workspace layout, planning.
-	"internal/catalog":   2,
-	"internal/workspace": 2,
-	"internal/plan":      2,
-	"internal/bundle":    2,
+	"pkg/catalog":        2,
+	"pkg/query":          2,
 	// Effects: the only packages that talk to servers or own durable state.
-	"internal/transport": 3,
-	"internal/lease":     3,
-	"internal/manifest":  3,
-	"internal/lockfile":  3,
-	"internal/health":    3,
+	"pkg/network":         3,
+	"pkg/provenance":      3,
 	// Orchestration: goroutine lifetimes, dedupe, leases in use.
-	"internal/discover": 4,
-	"internal/fetch":    4,
-	"internal/resolve":  4,
+	"pkg/search":        4,
+	"pkg/fetch":         4,
+	"pkg/resolve":       4,
 	// Composition root.
-	"internal/client":   5,
-	"cmd/gnssommelier":  6,
-	"internal/archtest": 6,
+	"pkg/app":               5,
+	"cmd/gnssommelier":      6,
+	"internal/archtest":     6,
+	// The public package, at the module root.
+	module: 6,
 }
 
 // core packages must stay pure: no network, no subprocesses, no signals, and
 // no reaching into the effects ring.
 var core = []string{
-	"internal/tmpl", "internal/flight", "internal/spec",
-	"internal/catalog", "internal/workspace", "internal/plan",
+	"pkg/template", "internal/flight", "pkg/specifications",
+	"pkg/catalog", "pkg/query",
 }
 
 var forbiddenInCore = []string{
 	"net", "net/http", "os/exec", "os/signal",
-	module + "/internal/transport",
-	module + "/internal/lease",
-	module + "/internal/manifest",
-	module + "/internal/health",
+	module + "/pkg/network",
 }
 
 type pkg struct {

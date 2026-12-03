@@ -1,0 +1,32 @@
+# JPL native GipsyX offerings, added to the JPL center; they use its
+# jpl_sideshow server.
+extends: JPL
+
+products:
+  # ── Native GipsyX products ──────────────────────────────────────
+  - id: jpl_gnss_final
+    product_name: JPL_GNSS
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX products, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_rapid
+    product_name: JPL_GNSS
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX products, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_rapid_done
+    product_name: JPL_GNSS_DONE
+    server_id: jpl_sideshow
+    available: true
+    description: JPL Rapid GipsyX completion marker
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}

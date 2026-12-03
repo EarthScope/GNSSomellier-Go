@@ -1,0 +1,27 @@
+# GipsyX formats, not in upstream gpm-specs.
+
+JPL_GNSS_PRODUCTS:
+  name: JPL_GNSS_PRODUCTS
+  versions:
+    "1":
+      name: "1"
+      variants:
+        default:
+          name: JPL_GNSS_PRODUCTS
+          version: "1"
+          variant: default
+          parameters:
+            - name: YYYY
+            - name: MONTH
+            - name: DAY
+            - name: GNSSEXT
+          filename: "{YYYY}-{MONTH}-{DAY}.{GNSSEXT}.gz"
+        done:
+          name: JPL_GNSS_PRODUCTS
+          version: "1"
+          variant: done
+          parameters:
+            - name: YYYY
+            - name: MONTH
+            - name: DAY
+          filename: "{YYYY}-{MONTH}-{DAY}.done"

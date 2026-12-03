@@ -15,6 +15,7 @@ servers:
     hostname: "ftp://ftp.gipp.org.cn"
     protocol: ftp
     auth_required: true
+    max_connections: 4
     description: >
       CAS GNSS Ionospheric Products and Positioning (GIPP) FTP server.
       Externally inaccessible as of 2026-04 from outside China.

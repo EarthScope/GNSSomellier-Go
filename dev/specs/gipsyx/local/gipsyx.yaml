@@ -1,0 +1,17 @@
+# Local layout for JPL native GipsyX products, not in upstream gpm-specs.
+name: gipsyx
+description: >
+  Where JPL native GipsyX products are stored.
+
+collections:
+  # ---------------------------------------------------------------------------
+  # JPL native GipsyX products — kept as published (.gz), per solution type
+  # ---------------------------------------------------------------------------
+  jpl_gnss:
+    directory: "GIPSYX_GNSS_Products/{TTT}/{YYYY}"
+    temporal: daily
+    keep_compressed: true
+    description: "JPL native GipsyX products and Rapid completion markers"
+    items:
+      - JPL_GNSS
+      - JPL_GNSS_DONE

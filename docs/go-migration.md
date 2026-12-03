@@ -1,6 +1,13 @@
 # Migrating gnss-product-management to Go
 
 > Imported from GNSS-PPP-ETL @ a9e685b. Paths under go/ are now at the repo root.
+>
+> **Updated 2026-12-02.** The measurements, the Python defects and the risks
+> below are the original exploration and are unchanged. The package layout has
+> since moved into `pkg/`; [Design of the Go sketch](#design-of-the-go-sketch),
+> [Concurrency](#concurrency) and [Running it](#running-it) describe it as it
+> is now. Line counts, benchmarks and "what is not built" predate that move:
+> see [`README.md`](../README.md) for the current state.
 
 An exploration with a working sketch, now this repository ([`README.md`](../README.md)). Scope is the three
 non-PRIDE packages: `gpm-specs`, `gnss-product-management`, `gpm-cli`.
@@ -303,39 +310,41 @@ Layers, bottom up. Each depends only on those above it in this list.
 
 | Package | Responsibility | Replaces |
 |---|---|---|
-| `internal/tmpl` | compile `{FIELD}` templates; render and build matchers | `PathTemplate`, `interpolate`, `infer_from_regex` |
-| `internal/spec` | YAML → structs, decoding only | the `from_yaml` methods |
-| `internal/catalog` | one-pass resolution, indexes, `Classify` | `Format`/`Product`/`ResourceCatalog`, `ProductRegistry` |
-| `internal/workspace` | register storage roots as offerings | `WorkSpace` |
-| `internal/plan` | query → directories + matchers | `SearchPlanner` |
-| `internal/transport` | FTP/FTPS/HTTP(S)/file, pooling, caching | `ConnectionPool*`, `fsspec` |
-| `internal/discover` | execute plan, match, rank | `WormHole`, `ranking` |
-| `internal/fetch` | verified download, decompress, sidecar | `DownloadPipeline` |
-| `internal/lockfile` | lockfile models and validation | `lockfile/*` |
-| `internal/client` | wiring | `GNSSClient.from_defaults` |
+| `pkg/template` | compile `{FIELD}` templates; render and build matchers | `PathTemplate`, `interpolate`, `infer_from_regex` |
+| `pkg/specifications` | YAML → parse-only structs with source positions (one file per spec kind); loads dependencies | the `from_yaml` methods |
+| `pkg/catalog` | spec compiler: `CompileX` stages and `Compile` driver build immutable live types; servers with an enumerated protocol | `Format`/`Product`/`ResourceCatalog`, `ProductRegistry` |
+| `pkg/query` | query → search targets (directories + matchers); filename → product; a local cache directory planned as a file server | `SearchPlanner`, `WorkSpace` |
+| `pkg/network` | FTP/FTPS/HTTP(S)/S3/file; per-server limits, retry, listing reuse, health | `ConnectionPool*`, `fsspec` |
+| `pkg/provenance` | provenance records and validation | `lockfile/*` |
+| `pkg/search` | find targets on servers, match, rank | `WormHole`, `ranking` |
+| `pkg/fetch` | verified download, decompress, sidecar | `DownloadPipeline` |
+| `pkg/resolve` | make a dependency complete for a date | `ResolvePipeline` |
+| `pkg/app` | wiring, fluent `Query` and `Resolution`, added dependencies, default catalog | `GNSSClient.from_defaults`, `ProductQuery` |
 | `cmd/gnssommelier` | CLI | `gpm-cli` |
 
 Three decisions carry most of the benefit.
 
-**The compiled template is the keystone.** `tmpl.Template` holds an ordered
+**The compiled template is the keystone.** `template.Template` holds an ordered
 sequence of literal and field chunks. From it you can render a path, or build an
 anchored regex where bound fields are literals and unbound fields are named
 capture groups. Recovering parameters from a matched filename becomes a map
 lookup instead of a positional string hunt.
 
-**Local storage is just an offering.** A workspace root becomes a
-`catalog.Offering` whose server protocol is `file`. One planner, one discovery
-loop, one ranking rule serve both "is it already on disk?" and "which center has
-it?". Python maintains two parallel paths (`WorkSpace` and `ProductRegistry`,
-each implementing a `SourcePlanner` protocol) that `SearchPlanner` calls
-separately and `ProductQuery` then has to re-split by source id — which is where
-defect 2 lives.
+**Local storage is just a server.** A local cache directory is a `catalog.Server`
+whose protocol is `File`, and the planner can plan the same files against it
+(`PlanLocal`, with the directory as an argument). One finder and one ranking
+rule serve both "is it already on disk?" and "which center has it?". There is
+no workspace type.
+Python maintains two parallel paths (`WorkSpace` and `ProductRegistry`, each
+implementing a `SourcePlanner` protocol) that `SearchPlanner` calls separately
+and `ProductQuery` then has to re-split by source id — which is where defect 2
+lives.
 
-**Lazy expansion.** `Offering` holds pin *groups*, not combinations.
-`plan.axes` intersects each group with the caller's constraints before the
-cartesian product is taken, and drops an offering entirely when a constraint
-excludes it. This is why constraining a query makes Go faster and Python barely
-faster.
+**Lazy expansion.** An offering holds the values a center serves per field, not
+their combinations. The planner intersects each field with the caller's
+constraints before the cartesian product is taken, and drops an offering
+entirely when a constraint excludes it. This is why constraining a query makes
+Go faster and Python barely faster.
 
 ### Concurrency
 
@@ -345,10 +354,12 @@ Python nests three independent `ThreadPoolExecutor`s — dates in `ProductQuery`
 open far more connections per center than `max_connections` suggests, which
 matters because CDDIS throttles anonymous FTPS.
 
-Go uses one `transport.Pool` with two `semaphore.Weighted` limits (per-host and
-total) that every operation passes through, whatever level of fan-out it came
-from. `errgroup` bounds goroutines; the semaphores bound the network. Per-host
-limits are honoured no matter how the caller nests its concurrency.
+Go has one `network.Client` in which every server has its own limiter, sized to
+the `max_connections` its spec declares, that every operation passes through
+whatever level of fan-out it came from. Callers may start any number of
+goroutines; the limiter bounds what reaches each server, and one permit is held
+back so a listing never waits behind downloads. There is no total limit across
+servers.
 
 ---
 
@@ -364,13 +375,11 @@ Honest gaps, roughly by effort to close.
   (`sftp://anonymous:anonymous%40isdc-data.gfz.de@isdc-data.gfz.de`), which the
   driver will need to parse rather than assuming anonymous FTP defaults. Needs
   `golang.org/x/crypto/ssh` + `pkg/sftp`; ~150 lines.
-- **Cloud storage.** `cloudpathlib` gives Python transparent `s3://` / `gs://`
-  workspaces. The Go `workspace.Root` carries URIs through and `isURI` branches
-  on them, but no blob driver exists — a local path is the only thing that
-  works today. This is the largest remaining piece: `gocloud.dev/blob` behind
-  the existing `transport.Driver` interface, plus making `fetch` write through
-  it instead of `os`. Call it 400–600 lines.
-- **Dependency resolution.** `spec.DependencySpec` decodes and `internal/lockfile`
+- **Cloud storage reads.** Done in part: `internal/store` writes to `s3://`
+  through `gocloud.dev/blob` (files, leases, manifests). S3 is a write-only
+  store here. Reads use a mounted path, so there is no blob read driver and
+  `fetch` still stages through the local disk.
+- **Dependency resolution.** `spec.DependencySpec` decodes and `internal/provenance`
   writes manifests, but the `ResolvePipeline` equivalent — resolve N
   dependencies, fast-path on an existing manifest, aggregate — is not written.
   It is a loop over `Search` + `Fetch` plus manifest validation; ~250 lines.
@@ -412,12 +421,14 @@ uses them today (verified: all 33 field patterns compile), and
 `catalog.buildMatcher` fails loudly rather than silently if one ever does — but
 it is a real constraint on future spec authoring.
 
-**Spec YAML stays in `gpm-specs`.** The Go code locates it by walking up for
-`packages/gpm-specs/src/gpm_specs/configs`, overridable with
-`$GNSSOMMELIER_SPECS`. Deliberate — one source of truth, and adding a center
-needs no Go change — but it means the Go binary is not self-contained. If that
-matters, `go:embed` is a one-line change at the cost of decoupling the release
-cycles.
+**Spec YAML is a vendored, embedded copy of `gpm-specs`.** `specs/` is
+embedded in the binary, so it is self-contained; `scripts/sync-specs.sh`
+refreshes the copy and records the upstream commit, at the cost of decoupling
+the release cycles. `$GNSSOMMELIER_SPECS` or `-spec-dir` replaces the embedded
+tree with a directory laid out like `specs/`. `--specs DIR` on the command line,
+and the public `Registry` (`AddTreeFS`, `Add*`) in the library, add trees on
+top — a consumer's own products, layouts and fetch sets — without redefining
+anything already loaded.
 
 **Team fluency.** Not my call to assess, but it is the largest real risk in any
 port of a working system and does not show up in a benchmark table.
@@ -447,8 +458,8 @@ either becoming a wrapper for the other. Closing the cloud-storage and
 dependency-resolution gaps is the prerequisite, and those are the two items to
 scope next — roughly 700–900 lines by the estimates above.
 
-Either way, the resolution redesign in `internal/catalog` and the template
-engine in `internal/tmpl` describe changes worth making in Python too. Collapsing
+Either way, the spec compiler in `pkg/catalog` and the template
+engine in `pkg/template` describe changes worth making in Python too. Collapsing
 the three catalogs and separating value-from-pattern would recover a large part
 of the planning cost without changing language at all.
 
@@ -457,12 +468,12 @@ of the planning cost without changing language at all.
 ## Running it
 
 ```bash
-cd go && go test ./... && go build -o gnssommelier ./cmd/gnssommelier
+go test ./... && go build -o gnssommelier ./cmd/gnssommelier
 ```
 
 ```bash
 ./gnssommelier catalog
-./gnssommelier search ORBIT -date 2025-01-15 -where TTT=FIN -prefer AAA=COD,WUM
+./gnssommelier search ORBIT -date 2025-01-15 -quality FINAL -prefer AAA=COD,WUM
 ./gnssommelier classify WUM0MGXRAP_20250150000_01D_05M_ORB.SP3
 ```
 

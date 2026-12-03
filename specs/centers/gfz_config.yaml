@@ -8,6 +8,7 @@ servers:
     hostname: "sftp://anonymous:anonymous%40isdc-data.gfz.de@isdc-data.gfz.de"
     protocol: sftp
     auth_required: false
+    max_connections: 4
     description: >
       GFZ ISDC GNSS archive via anonymous SFTP. Products are published under
       /gnss/products/{final,rapid,ultra}/ and are OPS-only on this endpoint.

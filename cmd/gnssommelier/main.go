@@ -1,10 +1,9 @@
-// Command gnssommelier searches for, inspects and downloads IGS analysis
-// center products.
+// Command gnssommelier searches for, inspects and downloads GNSS products.
 //
-// It is the Go counterpart of the typer-based gpm-cli. Subcommands are wired
-// with the standard library flag package rather than a CLI framework: the
-// surface is small, and a single static binary with no third-party CLI
-// dependency starts in ~5 ms against the Python entry point's ~1 s import.
+// It is a thin shell over pkg/app: each subcommand builds a fluent query or a
+// dependency resolution, runs it, and prints the result. Subcommands are wired
+// with the standard library flag package; the surface is small, and a single
+// static binary with no CLI framework starts in a few milliseconds.
 package main
 
 import (
@@ -12,62 +11,77 @@ import (
 	"errors"
 	"flag"
 	"fmt"
-	"log/slog"
 	"os"
+	"os/signal"
 	"path/filepath"
 	"sort"
 	"strings"
+	"syscall"
 	"text/tabwriter"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/internal/client"
-	"github.com/EarthScope/GNSSomellier-Go/internal/discover"
-	"github.com/EarthScope/GNSSomellier-Go/internal/plan"
-	"github.com/EarthScope/GNSSomellier-Go/internal/transport"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/app"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/network"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/query"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/resolve"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/search"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/specifications"
 )
 
-const usage = `gnssommelier — IGS product discovery and download
+const usage = `gnssommelier — GNSS product discovery and download
 
 usage: gnssommelier <command> [flags]
 
 commands:
   search     find products across analysis centers
-  download   find products and fetch them into a workspace
-  mirror     keep a fetch set complete for a date or range (the scheduled job)
+  download   find products and fetch them into a local directory
+  resolve    make a dependency complete for a date or range
   centers    list configured analysis centers
   products   list known product types
   classify   parse a product filename into its metadata
-  catalog    show resolved catalog statistics
+  catalog    show catalog statistics
 
 run "gnssommelier <command> -h" for command flags
 `
 
+// Exit codes. A scheduler can tell "not published yet" from "try again".
+const (
+	exitMissing     = 1 // nothing found, or required products missing; every source answered
+	exitUnreachable = 2 // some sources could not be reached, or a transfer failed
+	exitConfig      = 3 // bad arguments, specs or local storage
+)
+
+// exitError carries the exit code for an error.
+type exitError struct {
+	code int
+	err  error
+}
+
+func (e *exitError) Error() string { return e.err.Error() }
+
+func config(err error) error { return &exitError{exitConfig, err} }
+
 func main() {
 	if len(os.Args) < 2 {
 		fmt.Fprint(os.Stderr, usage)
-		os.Exit(2)
+		os.Exit(exitConfig)
 	}
+	// The first Ctrl-C or SIGTERM cancels the work. A cancelled transfer
+	// leaves nothing behind: downloads are staged and renamed into place.
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
 
-	cmd := os.Args[1]
-	args := os.Args[2:]
-
-	// Interactive commands stop on the first Ctrl-C (zero grace); staging means
-	// a cancelled transfer leaves nothing behind. mirror builds its own
-	// lifecycle with a grace period.
-	interactive := func(run func(context.Context, []string) error) error {
-		lc, release := withSignals(0, 0)
-		defer release()
-		return run(lc.Work, args)
-	}
-
+	cmd, args := os.Args[1], os.Args[2:]
 	var err error
 	switch cmd {
 	case "search":
-		err = interactive(cmdSearch)
+		err = cmdSearch(ctx, args, false)
 	case "download":
-		err = interactive(cmdDownload)
-	case "mirror":
-		err = cmdMirror(args)
+		err = cmdSearch(ctx, args, true)
+	case "resolve":
+		err = cmdResolve(ctx, args)
 	case "centers":
 		err = cmdCenters(args)
 	case "products":
@@ -81,22 +95,21 @@ func main() {
 		return
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
-		os.Exit(2)
+		os.Exit(exitConfig)
 	}
-
-	if err != nil {
-		var ee *exitError
-		switch {
-		case errors.As(err, &ee):
-			fmt.Fprintf(os.Stderr, "error: %v\n", ee.err)
-			os.Exit(ee.code)
-		case errors.Is(err, client.ErrShutdown), errors.Is(err, context.Canceled):
-			fmt.Fprintln(os.Stderr, "cancelled")
-			os.Exit(130)
-		}
-		fmt.Fprintf(os.Stderr, "error: %v\n", err)
-		os.Exit(1)
+	if err == nil {
+		return
 	}
+	if ctx.Err() != nil {
+		fmt.Fprintln(os.Stderr, "cancelled")
+		os.Exit(130)
+	}
+	fmt.Fprintf(os.Stderr, "error: %v\n", err)
+	var ee *exitError
+	if errors.As(err, &ee) {
+		os.Exit(ee.code)
+	}
+	os.Exit(exitMissing)
 }
 
 // ---------------------------------------------------------------------------
@@ -104,29 +117,25 @@ func main() {
 // ---------------------------------------------------------------------------
 
 type commonFlags struct {
-	baseDir string
-	specDir string
-	tr      transport.Options
-
+	baseDir    string
+	specDir    string
+	specs      repeatable
+	net        network.Options
 	hedgeDelay time.Duration
-	healthFile string
 }
 
 func (c *commonFlags) bind(fs *flag.FlagSet) {
 	fs.StringVar(&c.baseDir, "base-dir", os.Getenv("GNSSOMMELIER_BASE_DIR"),
-		"workspace root; enables local-first search and downloads")
-	fs.StringVar(&c.specDir, "spec-dir", "", "override specification directory")
-	fs.IntVar(&c.tr.MaxConns, "per-host", 4,
-		"max connections per server (2-4 for CDDIS; 6-8 tolerated by COD, WUM, GFZ)")
-	fs.DurationVar(&c.tr.DialTimeout, "dial-timeout", 20*time.Second, "connect, TLS and login timeout")
-	fs.DurationVar(&c.tr.MetaTimeout, "meta-timeout", 30*time.Second, "timeout for one listing or stat")
-	fs.DurationVar(&c.tr.StallTimeout, "stall-timeout", 60*time.Second,
+		"local directory for products; enables local-first search and downloads")
+	fs.StringVar(&c.specDir, "spec-dir", "", "use this specification directory in place of the built-in one")
+	fs.Var(&c.specs, "specs", "add a spec tree on top of the built-in (or -spec-dir) specs; repeatable")
+	fs.DurationVar(&c.net.DialTimeout, "dial-timeout", 20*time.Second, "connect, TLS and login timeout")
+	fs.DurationVar(&c.net.MetaTimeout, "meta-timeout", 30*time.Second, "timeout for one listing or stat")
+	fs.DurationVar(&c.net.StallTimeout, "stall-timeout", 60*time.Second,
 		"abandon a download after this long with no data (no total download limit)")
-	fs.DurationVar(&c.tr.CacheTTL, "cache-ttl", 5*time.Minute,
-		"directory listing cache lifetime; -1ns keeps listings for the whole run")
-	fs.DurationVar(&c.hedgeDelay, "hedge-delay", discover.DefaultHedgeDelay,
-		"start the next mirror if one has not answered after this long (negative: never)")
-	fs.StringVar(&c.healthFile, "health-file", defaultHealthFile(),
+	fs.DurationVar(&c.hedgeDelay, "hedge-delay", search.DefaultHedgeDelay,
+		"ask the next mirror if one has not answered after this long (negative: never)")
+	fs.StringVar(&c.net.HealthFile, "health-file", defaultHealthFile(),
 		"remember unreachable servers between runs here (empty: don't)")
 }
 
@@ -140,19 +149,61 @@ func defaultHealthFile() string {
 	return filepath.Join(dir, "gnssommelier", "hosts.json")
 }
 
-func (c *commonFlags) config() client.Config {
-	return client.Config{
-		BaseDir: c.baseDir, SpecDir: c.specDir, Transport: c.tr,
-		HedgeDelay: c.hedgeDelay, HealthFile: c.healthFile,
+// catalog compiles the specifications the flags name: the built-in ones (or
+// $GNSSOMMELIER_SPECS, or -spec-dir), with each -specs tree layered on top.
+func (c *commonFlags) catalog() (*catalog.Catalog, error) {
+	base := c.specDir
+	if base == "" {
+		base = os.Getenv(app.SpecsEnv)
+	}
+	if base != "" && len(c.specs) == 0 {
+		return app.LoadCatalog(base)
+	}
+	if base == "" && len(c.specs) == 0 {
+		return app.DefaultCatalog()
+	}
+	var src catalog.Sources
+	var err error
+	if base == "" {
+		src, err = app.DefaultSources()
+	} else {
+		err = src.AddTreeFS(os.DirFS(base), base)
+	}
+	if err != nil {
+		return nil, err
+	}
+	for _, dir := range c.specs {
+		if err := src.AddTreeFS(os.DirFS(dir), dir); err != nil {
+			return nil, fmt.Errorf("specs %s: %w", dir, err)
+		}
+	}
+	return catalog.Compile(src)
+}
+
+// app builds the App the flags describe.
+func (c *commonFlags) app() (*app.App, error) {
+	cat, err := c.catalog()
+	if err != nil {
+		return nil, config(err)
+	}
+	a, err := app.NewFromCatalog(cat, app.Options{BaseDir: c.baseDir, Network: c.net, HedgeDelay: c.hedgeDelay})
+	if err != nil {
+		return nil, config(err)
+	}
+	return a, nil
+}
+
+// closeApp closes a and reports a failure to save the health record, which is
+// advisory and must not fail the command.
+func closeApp(a *app.App) {
+	if err := a.Close(); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
 	}
 }
 
-// parseArgs parses flags while accepting positional arguments in any position.
-//
-// The standard flag package stops at the first non-flag token, so
-// "search ORBIT -date 2025-01-15" would leave the flags unparsed. The Python
-// CLI takes the product first, so leading positionals are lifted out before
-// parsing and recombined afterwards.
+// parseArgs parses flags while accepting positional arguments before them.
+// The flag package stops at the first non-flag token, so "search ORBIT -date
+// 2025-01-15" would otherwise leave the flags unparsed.
 func parseArgs(fs *flag.FlagSet, args []string) []string {
 	lead := 0
 	for lead < len(args) && !strings.HasPrefix(args[lead], "-") {
@@ -172,44 +223,20 @@ func (r *repeatable) Set(v string) error {
 	return nil
 }
 
-// parseKV reads KEY=VALUE pairs, allowing a comma-separated value list so that
-// -where TTT=FIN,RAP means "either".
-func parseKV(pairs []string) (map[string][]string, error) {
-	if len(pairs) == 0 {
-		return nil, nil
+// parseKV reads one KEY=V1,V2 pair.
+func parseKV(pair string) (string, []string, error) {
+	k, v, ok := strings.Cut(pair, "=")
+	k = strings.TrimSpace(k)
+	if !ok || k == "" {
+		return "", nil, fmt.Errorf("expected KEY=VALUE, got %q", pair)
 	}
-	out := map[string][]string{}
-	for _, p := range pairs {
-		k, v, ok := strings.Cut(p, "=")
-		if !ok || k == "" {
-			return nil, fmt.Errorf("expected KEY=VALUE, got %q", p)
-		}
-		for _, one := range strings.Split(v, ",") {
-			if one = strings.TrimSpace(one); one != "" {
-				out[strings.TrimSpace(k)] = append(out[strings.TrimSpace(k)], one)
-			}
+	var values []string
+	for _, one := range strings.Split(v, ",") {
+		if one = strings.TrimSpace(one); one != "" {
+			values = append(values, one)
 		}
 	}
-	return out, nil
-}
-
-// parsePrefer reads FIELD=V1,V2,... into an ordered preference cascade.
-func parsePrefer(pairs []string) ([]discover.Preference, error) {
-	var out []discover.Preference
-	for _, p := range pairs {
-		k, v, ok := strings.Cut(p, "=")
-		if !ok || k == "" {
-			return nil, fmt.Errorf("expected FIELD=V1,V2, got %q", p)
-		}
-		var order []string
-		for _, one := range strings.Split(v, ",") {
-			if one = strings.TrimSpace(one); one != "" {
-				order = append(order, one)
-			}
-		}
-		out = append(out, discover.Preference{Field: strings.TrimSpace(k), Order: order})
-	}
-	return out, nil
+	return k, values, nil
 }
 
 func parseDate(s string) (time.Time, error) {
@@ -220,23 +247,42 @@ func parseDate(s string) (time.Time, error) {
 	return t, nil
 }
 
+// dates reads -date and -to. to is the zero time when -to was not given.
+func dates(date, to string) (start, end time.Time, err error) {
+	if date == "" {
+		return start, end, errors.New("-date is required")
+	}
+	if start, err = parseDate(date); err != nil {
+		return start, end, err
+	}
+	if to != "" {
+		end, err = parseDate(to)
+	}
+	return start, end, err
+}
+
 // ---------------------------------------------------------------------------
-// search
+// search and download
 // ---------------------------------------------------------------------------
 
-func cmdSearch(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("search", flag.ExitOnError)
+func cmdSearch(ctx context.Context, args []string, download bool) error {
+	name := "search"
+	if download {
+		name = "download"
+	}
+	fs := flag.NewFlagSet(name, flag.ExitOnError)
 	var (
 		common  commonFlags
 		date    = fs.String("date", "", "UTC date, YYYY-MM-DD (required)")
-		to      = fs.String("to", "", "end date for a range search, inclusive")
+		to      = fs.String("to", "", "end date for a range, inclusive")
+		quality = fs.String("quality", "", "solution quality: FINAL, RAPID or ULTRA")
 		where   repeatable
 		prefer  repeatable
 		centers repeatable
-		local   = fs.Bool("local-only", false, "search the workspace only, no network")
-		remote  = fs.Bool("remote-only", false, "skip the workspace")
+		local   = fs.Bool("local-only", false, "look in the local directory only, no network")
+		remote  = fs.Bool("remote-only", false, "ignore the local directory")
 		asJSON  = fs.Bool("json", false, "emit JSON instead of a table")
-		limit   = fs.Int("limit", 0, "show at most n results (0 = all)")
+		limit   = fs.Int("limit", 0, "use at most n results (0 = all)")
 	)
 	common.bind(fs)
 	fs.Var(&where, "where", "constrain a field: KEY=VALUE or KEY=V1,V2 (repeatable)")
@@ -244,208 +290,311 @@ func cmdSearch(ctx context.Context, args []string) error {
 	fs.Var(&centers, "center", "restrict to a center id (repeatable)")
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(),
-			"usage: gnssommelier search <PRODUCT> -date YYYY-MM-DD [flags]\n\n"+
+			"usage: gnssommelier %s <PRODUCT> -date YYYY-MM-DD [flags]\n\n"+
 				"example:\n"+
-				"  gnssommelier search ORBIT -date 2025-01-15 -where TTT=FIN -prefer AAA=COD,WUM\n\nflags:\n")
+				"  gnssommelier %s ORBIT -date 2025-01-15 -quality FINAL -prefer AAA=COD,WUM\n\nflags:\n", name, name)
 		fs.PrintDefaults()
 	}
 	rest := parseArgs(fs, args)
-
 	if len(rest) != 1 {
 		fs.Usage()
-		return errors.New("exactly one product name is required")
+		return config(errors.New("exactly one product name is required"))
 	}
-	if *date == "" {
-		return errors.New("-date is required")
-	}
-	product := strings.ToUpper(rest[0])
-
-	start, err := parseDate(*date)
+	start, end, err := dates(*date, *to)
 	if err != nil {
-		return err
+		return config(err)
 	}
-	constraints, err := parseKV(where)
-	if err != nil {
-		return err
-	}
-	prefs, err := parsePrefer(prefer)
-	if err != nil {
-		return err
+	if download && common.baseDir == "" {
+		return config(errors.New("-base-dir (or GNSSOMMELIER_BASE_DIR) is required to download"))
 	}
 
-	cl, err := client.New(common.config())
+	a, err := common.app()
 	if err != nil {
 		return err
 	}
-	defer closeClient(cl, slog.Default())
+	defer closeApp(a)
 
-	q := discover.Query{
-		Request: plan.Request{
-			Product:    product,
-			Date:       start,
-			Where:      constraints,
-			Centers:    centers,
-			SkipLocal:  *remote,
-			SkipRemote: *local,
-		},
-		Prefer: prefs,
+	q := a.Query().ForProduct(strings.ToUpper(rest[0])).Sources(centers...).Limit(*limit)
+	if end.IsZero() {
+		q = q.On(query.Date(start))
+	} else {
+		q = q.OnRange(start, end)
+	}
+	if *quality != "" {
+		q = q.On(query.Quality(*quality))
+	}
+	for _, pair := range where {
+		k, vs, err := parseKV(pair)
+		if err != nil {
+			return config(err)
+		}
+		q = q.Where(k, vs...)
+	}
+	for _, pair := range prefer {
+		k, vs, err := parseKV(pair)
+		if err != nil {
+			return config(err)
+		}
+		q = q.Prefer(k, vs...)
+	}
+	scope := app.Everywhere
+	switch {
+	case *local && *remote:
+		return config(errors.New("-local-only and -remote-only cannot both be set"))
+	case *local:
+		scope = app.LocalOnly
+	case *remote:
+		scope = app.RemoteOnly
 	}
 
 	began := time.Now()
-	var rep discover.Report
-	if *to != "" {
-		end, err := parseDate(*to)
-		if err != nil {
-			return err
-		}
-		rep, err = cl.SearchRange(ctx, q, start, end, 24*time.Hour)
-		if err != nil {
-			return err
-		}
+	var rep search.Report
+	var outs []fetch.Outcome
+	if download {
+		outs, rep, err = q.Download(ctx, scope)
 	} else {
-		rep, err = cl.Search(ctx, q)
-		if err != nil {
-			return err
-		}
+		rep, err = q.Search(ctx, scope)
 	}
-
+	if err != nil && len(outs) == 0 {
+		return config(err)
+	}
 	results := rep.Results
 	if *limit > 0 && len(results) > *limit {
 		results = results[:*limit]
 	}
 
-	if *asJSON {
-		return emitJSON(results, rep)
+	switch {
+	case *asJSON && download:
+		writeJSON(os.Stdout, jsonOutcomes(outs, rep))
+	case *asJSON:
+		writeJSON(os.Stdout, jsonResults(results, rep))
+	case download:
+		printOutcomes(outs)
+	default:
+		printResults(results)
 	}
-	printResults(results, rep, time.Since(began))
+	if !*asJSON {
+		printFailures(rep, time.Since(began))
+	}
 
-	// An empty result set is only "not found" when every source answered.
-	// Distinguishing this from a failed search is why Report carries failures.
+	// An empty result is only "not found" when every source answered.
 	if len(rep.Results) == 0 {
 		if rep.Absent() {
 			return errors.New("no products found")
 		}
-		return fmt.Errorf("no products found, and %d source(s) could not be reached", len(rep.Failures))
+		return &exitError{exitUnreachable,
+			fmt.Errorf("no products found, and %d source(s) could not be reached", len(rep.Failures))}
+	}
+	failed := 0
+	for _, o := range outs {
+		if !o.OK() {
+			failed++
+		}
+	}
+	if failed > 0 {
+		return &exitError{exitUnreachable, fmt.Errorf("%d download(s) failed", failed)}
 	}
 	return nil
 }
 
+func printResults(rs []search.Result) {
+	if len(rs) == 0 {
+		return
+	}
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "SOURCE\tCENTER\tQUALITY\tSIZE\tFILENAME")
+	for _, r := range rs {
+		fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n", r.Source, dash(r.AnalysisCenter()), dash(r.Timeliness()), human(r.Size), r.Filename)
+	}
+	w.Flush()
+}
+
+func printOutcomes(outs []fetch.Outcome) {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "STATUS\tBYTES\tPATH")
+	for _, o := range outs {
+		where := o.Path
+		if o.Err != nil {
+			where = o.Result.Filename + ": " + o.Err.Error()
+		}
+		fmt.Fprintf(w, "%s\t%s\t%s\n", o.Status, human(o.Bytes), where)
+	}
+	w.Flush()
+}
+
+func printFailures(rep search.Report, elapsed time.Duration) {
+	for _, f := range rep.Failures {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", f)
+	}
+	fmt.Fprintf(os.Stderr, "%d result(s), %d director%s listed, %s\n",
+		len(rep.Results), rep.Listed, map[bool]string{true: "y", false: "ies"}[rep.Listed == 1], elapsed.Round(time.Millisecond))
+}
+
+func jsonResults(rs []search.Result, rep search.Report) map[string]any {
+	items := make([]map[string]any, 0, len(rs))
+	for _, r := range rs {
+		items = append(items, map[string]any{
+			"product": r.Product, "source": r.Source, "uri": r.URI(), "filename": r.Filename,
+			"size": r.Size, "local": r.Local(), "values": r.Values,
+		})
+	}
+	return map[string]any{"results": items, "failures": jsonFailures(rep), "listed": rep.Listed}
+}
+
+func jsonOutcomes(outs []fetch.Outcome, rep search.Report) map[string]any {
+	items := make([]map[string]any, 0, len(outs))
+	for _, o := range outs {
+		item := map[string]any{"status": o.Status, "path": o.Path, "bytes": o.Bytes, "uri": o.Result.URI()}
+		if o.Err != nil {
+			item["error"] = o.Err.Error()
+		}
+		items = append(items, item)
+	}
+	return map[string]any{"downloads": items, "failures": jsonFailures(rep)}
+}
+
+func jsonFailures(rep search.Report) []string {
+	out := make([]string, 0, len(rep.Failures))
+	for _, f := range rep.Failures {
+		out = append(out, f.Error())
+	}
+	return out
+}
+
 // ---------------------------------------------------------------------------
-// download
+// resolve
 // ---------------------------------------------------------------------------
 
-func cmdDownload(ctx context.Context, args []string) error {
-	fs := flag.NewFlagSet("download", flag.ExitOnError)
+func cmdResolve(ctx context.Context, args []string) error {
+	fs := flag.NewFlagSet("resolve", flag.ExitOnError)
 	var (
-		common  commonFlags
-		date    = fs.String("date", "", "UTC date, YYYY-MM-DD (required)")
-		where   repeatable
-		prefer  repeatable
-		centers repeatable
-		sink    = fs.String("sink", "local", "workspace alias to download into")
-		limit   = fs.Int("limit", 1, "download at most n results (0 = all)")
-		dryRun  = fs.Bool("dry-run", false, "report what would be fetched")
+		common commonFlags
+		date   = fs.String("date", "", "UTC date, YYYY-MM-DD (required)")
+		to     = fs.String("to", "", "end date for a range, inclusive")
+		local  = fs.Bool("local-only", false, "look in the local directory only, no network")
+		dry    = fs.Bool("dry-run", false, "report where each product would come from; download nothing")
+		asJSON = fs.Bool("json", false, "emit JSON instead of a table")
 	)
 	common.bind(fs)
-	fs.Var(&where, "where", "constrain a field: KEY=VALUE or KEY=V1,V2 (repeatable)")
-	fs.Var(&prefer, "prefer", "rank by a field: FIELD=V1,V2 (repeatable)")
-	fs.Var(&centers, "center", "restrict to a center id (repeatable)")
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(),
-			"usage: gnssommelier download <PRODUCT> -date YYYY-MM-DD -base-dir DIR [flags]\n\n"+
+			"usage: gnssommelier resolve <DEPENDENCY.yaml> -date YYYY-MM-DD [flags]\n\n"+
+				"Makes every product a dependency file lists present in -base-dir. Products\n"+
+				"already there are found there; only the missing ones are searched for and\n"+
+				"downloaded, so running it again costs no network.\n\n"+
 				"example:\n"+
-				"  gnssommelier download ORBIT -date 2025-01-15 -where TTT=FIN -base-dir /data/gnss\n\nflags:\n")
+				"  gnssommelier resolve gipsyx-final.yaml -date 2025-01-15 -base-dir /data/gnss\n\nflags:\n")
 		fs.PrintDefaults()
 	}
 	rest := parseArgs(fs, args)
-
 	if len(rest) != 1 {
 		fs.Usage()
-		return errors.New("exactly one product name is required")
+		return config(errors.New("exactly one dependency file is required"))
 	}
-	if *date == "" {
-		return errors.New("-date is required")
+	start, end, err := dates(*date, *to)
+	if err != nil {
+		return config(err)
 	}
-	if common.baseDir == "" {
-		return errors.New("-base-dir is required to download")
+	if end.IsZero() {
+		end = start
+	}
+	if common.baseDir == "" && !*dry {
+		return config(errors.New("-base-dir (or GNSSOMMELIER_BASE_DIR) is required unless -dry-run"))
 	}
 
-	day, err := parseDate(*date)
+	a, err := common.app()
 	if err != nil {
 		return err
 	}
-	constraints, err := parseKV(where)
-	if err != nil {
-		return err
-	}
-	prefs, err := parsePrefer(prefer)
-	if err != nil {
-		return err
-	}
+	defer closeApp(a)
 
-	cl, err := client.New(common.config())
+	dep, err := specifications.LoadDependency(rest[0])
 	if err != nil {
-		return err
+		return config(err)
 	}
-	defer closeClient(cl, slog.Default())
-
-	rep, err := cl.Search(ctx, discover.Query{
-		Request: plan.Request{
-			Product: strings.ToUpper(rest[0]),
-			Date:    day,
-			Where:   constraints,
-			Centers: centers,
-		},
-		Prefer: prefs,
-	})
-	if err != nil {
-		return err
+	if err := a.AddDependency(dep); err != nil {
+		return config(err)
 	}
-	if len(rep.Results) == 0 {
-		printFailures(rep)
-		return errors.New("no products found")
+	results, err := a.Dependency(dep.Name).OnRange(start, end).
+		ResolveRange(ctx, resolve.Options{LocalOnly: *local, DryRun: *dry})
+	if results == nil {
+		return config(err)
 	}
-
-	picked := rep.Results
-	if *limit > 0 && len(picked) > *limit {
-		picked = picked[:*limit]
+	if *asJSON {
+		writeJSON(os.Stdout, jsonResolved(results))
+	} else {
+		printResolved(results)
 	}
-
-	if *dryRun {
-		fmt.Printf("would fetch %d file(s) into %s:\n", len(picked), common.baseDir)
-		for _, r := range picked {
-			fmt.Printf("  %s  %s\n", r.Filename, r.URI())
-		}
+	if err == nil {
 		return nil
 	}
-
-	outs, err := cl.Fetcher.All(ctx, picked, *sink)
-	if err != nil {
-		return err
-	}
-
-	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "STATUS\tSIZE\tFILE")
-	var failed int
-	for _, o := range outs {
-		if !o.OK() {
-			failed++
-			fmt.Fprintf(w, "%s\t-\t%s\n", o.Status, o.Result.Filename)
-			continue
+	// Missing everywhere means "not published yet"; anything else may
+	// succeed on a retry.
+	for _, res := range results {
+		for _, it := range res.Items {
+			if !it.OK() && it.Requirement.IsRequired() && it.Status != resolve.Missing {
+				return &exitError{exitUnreachable, err}
+			}
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\n", o.Status, human(o.Bytes), o.Path)
+	}
+	return err
+}
+
+func printResolved(results []resolve.Result) {
+	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
+	fmt.Fprintln(w, "DATE\tSTATUS\tPRODUCT\tWHERE")
+	for _, res := range results {
+		for _, it := range res.Items {
+			where := it.Path
+			switch {
+			case it.Err != nil:
+				where = it.Err.Error()
+			case where == "":
+				where = it.URI
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%s\n", res.Date.Format(time.DateOnly), it.Status, requirementLabel(it), where)
+		}
 	}
 	w.Flush()
+}
 
-	for _, o := range outs {
-		if o.Err != nil {
-			fmt.Fprintf(os.Stderr, "  %s: %v\n", o.Result.Filename, o.Err)
+// requirementLabel names a requirement by its product and constraints.
+func requirementLabel(it resolve.Item) string {
+	keys := make([]string, 0, len(it.Requirement.Constraints))
+	for k := range it.Requirement.Constraints {
+		keys = append(keys, k)
+	}
+	sort.Strings(keys)
+	s := string(it.Requirement.Product)
+	for _, k := range keys {
+		s += " " + k + "=" + string(it.Requirement.Constraints[k])
+	}
+	if !it.Requirement.IsRequired() {
+		s += " (optional)"
+	}
+	return s
+}
+
+func jsonResolved(results []resolve.Result) []map[string]any {
+	out := make([]map[string]any, 0, len(results))
+	for _, res := range results {
+		items := make([]map[string]any, 0, len(res.Items))
+		for _, it := range res.Items {
+			item := map[string]any{
+				"product": it.Requirement.Product, "constraints": it.Requirement.Constraints,
+				"required": it.Requirement.IsRequired(), "status": it.Status,
+				"path": it.Path, "uri": it.URI, "source": it.Source, "bytes": it.Bytes,
+			}
+			if it.Err != nil {
+				item["error"] = it.Err.Error()
+			}
+			items = append(items, item)
 		}
+		out = append(out, map[string]any{
+			"spec": res.Dependency, "date": res.Date.Format(time.DateOnly), "complete": res.Complete(), "items": items,
+		})
 	}
-	if failed > 0 {
-		return fmt.Errorf("%d of %d transfers failed", failed, len(outs))
-	}
-	return nil
+	return out
 }
 
 // ---------------------------------------------------------------------------
@@ -457,25 +606,29 @@ func cmdCenters(args []string) error {
 	var common commonFlags
 	common.bind(fs)
 	fs.Parse(args)
-
-	cl, err := client.New(common.config())
+	cat, err := common.catalog()
 	if err != nil {
-		return err
+		return config(err)
 	}
-	defer closeClient(cl, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "ID\tPROTOCOL\tHOSTNAME\tPRODUCTS\tNAME")
-	for _, id := range cl.Catalog.CenterIDs() {
-		c, _ := cl.Catalog.Center(id)
-		var protos, hosts []string
-		for _, s := range c.Servers {
-			protos = append(protos, s.Protocol)
-			hosts = append(hosts, s.Hostname)
+	fmt.Fprintln(w, "ID\tPROTOCOL\tSERVER\tCONNS\tPRODUCTS\tNAME")
+	for _, c := range cat.Centers() {
+		products := map[string]bool{}
+		for _, o := range c.Offerings() {
+			products[o.Product.ID()] = true
 		}
-		fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\n",
-			c.ID, strings.Join(dedup(protos), ","), strings.Join(dedup(hosts), ","),
-			len(c.Products), truncate(c.Name, 44))
+		servers := c.Servers()
+		if len(servers) == 0 {
+			fmt.Fprintf(w, "%s\t-\t-\t-\t%d\t%s\n", c.ID(), len(products), truncate(c.Name(), 44))
+		}
+		for i, s := range servers {
+			id, n, name := c.ID(), fmt.Sprint(len(products)), truncate(c.Name(), 44)
+			if i > 0 {
+				id, n, name = "", "", ""
+			}
+			fmt.Fprintf(w, "%s\t%s\t%s\t%d\t%s\t%s\n", id, s.Protocol, s.URL(), s.MaxConns, n, name)
+		}
 	}
 	return w.Flush()
 }
@@ -485,26 +638,24 @@ func cmdProducts(args []string) error {
 	var common commonFlags
 	common.bind(fs)
 	fs.Parse(args)
-
-	cl, err := client.New(common.config())
+	cat, err := common.catalog()
 	if err != nil {
-		return err
+		return config(err)
 	}
-	defer closeClient(cl, slog.Default())
 
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintln(w, "PRODUCT\tVARIANTS\tCENTERS\tFILENAME TEMPLATE")
-	for _, id := range cl.Catalog.ProductIDs() {
-		vars := cl.Catalog.Variants(id)
-		seen := map[string]bool{}
-		for _, o := range cl.Catalog.Offerings(id) {
-			seen[o.Center] = true
+	fmt.Fprintln(w, "PRODUCT\tVARIANTS\tCENTERS\tFILENAME")
+	for _, id := range cat.Products() {
+		variants := cat.Product(id)
+		centers := map[string]bool{}
+		for _, o := range cat.Offerings("", id) {
+			centers[o.Center()] = true
 		}
-		tmplStr := ""
-		if len(vars) > 0 {
-			tmplStr = vars[0].Filename.Raw()
+		filename := ""
+		if len(variants) > 0 {
+			filename = variants[0].Filename().Raw()
 		}
-		fmt.Fprintf(w, "%s\t%d\t%d\t%s\n", id, len(vars), len(seen), tmplStr)
+		fmt.Fprintf(w, "%s\t%d\t%d\t%s\n", id, len(variants), len(centers), filename)
 	}
 	return w.Flush()
 }
@@ -523,31 +674,32 @@ func cmdClassify(args []string) error {
 	names := parseArgs(fs, args)
 	if len(names) == 0 {
 		fs.Usage()
-		return errors.New("at least one filename is required")
+		return config(errors.New("at least one filename is required"))
 	}
-
-	cl, err := client.New(common.config())
+	cat, err := common.catalog()
 	if err != nil {
-		return err
+		return config(err)
 	}
-	defer closeClient(cl, slog.Default())
+	classifier, err := query.NewClassifier(cat)
+	if err != nil {
+		return config(err)
+	}
 
-	var unmatched int
+	unmatched := 0
 	for _, name := range names {
-		m, ok := cl.Catalog.Classify(name, nil)
+		m, ok := classifier.Classify(name, nil)
 		if !ok {
 			unmatched++
 			fmt.Printf("%s\n  no matching product template\n", name)
 			continue
 		}
-		fmt.Printf("%s\n  product %s  format %s/%s/%s\n",
-			name, m.Product.ID, m.Product.Format, m.Product.Version, m.Product.Variant)
+		fmt.Printf("%s\n  product %s  variant %s\n", name, m.Product.ID(), m.Product.Key())
 		keys := make([]string, 0, len(m.Values))
 		for k := range m.Values {
 			keys = append(keys, k)
 		}
 		sort.Strings(keys)
-		var parts []string
+		parts := make([]string, 0, len(keys))
 		for _, k := range keys {
 			parts = append(parts, k+"="+m.Values[k])
 		}
@@ -566,26 +718,37 @@ func cmdCatalog(args []string) error {
 	fs.Parse(args)
 
 	began := time.Now()
-	cl, err := client.New(common.config())
+	cat, err := common.catalog()
 	if err != nil {
-		return err
+		return config(err)
 	}
-	defer closeClient(cl, slog.Default())
 	elapsed := time.Since(began)
 
-	s := cl.Catalog.Stats()
+	variants, servers, offerings, combinations := 0, 0, 0, 0
+	for _, id := range cat.Products() {
+		variants += len(cat.Product(id))
+	}
+	for _, c := range cat.Centers() {
+		servers += len(c.Servers())
+		for _, o := range c.Offerings() {
+			offerings++
+			combinations += len(o.Combinations())
+		}
+	}
 	w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-	fmt.Fprintf(w, "spec directory\t%s\n", cl.SpecDir())
-	fmt.Fprintf(w, "load + resolve\t%s\n", elapsed.Round(time.Microsecond))
-	fmt.Fprintf(w, "fields\t%d\n", s.Fields)
-	fmt.Fprintf(w, "products\t%d\n", s.Products)
-	fmt.Fprintf(w, "product variants\t%d\n", s.Variants)
-	fmt.Fprintf(w, "centers\t%d\n", s.Centers)
-	fmt.Fprintf(w, "servers\t%d\n", s.Servers)
-	fmt.Fprintf(w, "offerings held\t%d\n", s.Offerings)
-	fmt.Fprintf(w, "pin combinations\t%d\t(expanded lazily at plan time)\n", s.Combinations)
-	for _, r := range cl.Workspace.Roots() {
-		fmt.Fprintf(w, "workspace %s\t%s\t(%d products)\n", r.Alias, r.Base, len(r.Products()))
+	fmt.Fprintf(w, "load + compile\t%s\n", elapsed.Round(time.Microsecond))
+	fmt.Fprintf(w, "fields\t%d\n", cat.Parameters().Len())
+	fmt.Fprintf(w, "products\t%d\n", len(cat.Products()))
+	fmt.Fprintf(w, "product variants\t%d\n", variants)
+	fmt.Fprintf(w, "centers\t%d\n", len(cat.Centers()))
+	fmt.Fprintf(w, "servers\t%d\n", servers)
+	fmt.Fprintf(w, "offerings\t%d\n", offerings)
+	fmt.Fprintf(w, "pin combinations\t%d\n", combinations)
+	for _, name := range cat.Layouts().Names() {
+		fmt.Fprintf(w, "layout\t%s\n", name)
+	}
+	if common.baseDir != "" {
+		fmt.Fprintf(w, "local directory\t%s\n", common.baseDir)
 	}
 	return w.Flush()
 }
@@ -594,73 +757,6 @@ func cmdCatalog(args []string) error {
 // Output helpers
 // ---------------------------------------------------------------------------
 
-func printResults(rs []discover.Result, rep discover.Report, elapsed time.Duration) {
-	if len(rs) > 0 {
-		w := tabwriter.NewWriter(os.Stdout, 0, 0, 2, ' ', 0)
-		fmt.Fprintln(w, "CENTER\tQUALITY\tWHERE\tSIZE\tFILENAME")
-		for _, r := range rs {
-			where := "remote"
-			if r.Local {
-				where = "local"
-			}
-			fmt.Fprintf(w, "%s\t%s\t%s\t%s\t%s\n",
-				dash(r.AnalysisCenter()), dash(r.Timeliness()), where,
-				human(r.Size), r.Filename)
-		}
-		w.Flush()
-	}
-	printFailures(rep)
-	fmt.Printf("\n%d result(s) from %d directory listing(s) in %s\n",
-		len(rep.Results), rep.Listed, elapsed.Round(time.Millisecond))
-}
-
-func printFailures(rep discover.Report) {
-	if len(rep.Failures) == 0 {
-		return
-	}
-	fmt.Fprintf(os.Stderr, "\n%d source(s) could not be reached:\n", len(rep.Failures))
-	shown := rep.Failures
-	if len(shown) > 8 {
-		shown = shown[:8]
-	}
-	for _, f := range shown {
-		fmt.Fprintf(os.Stderr, "  %s\n", f)
-	}
-	if n := len(rep.Failures) - len(shown); n > 0 {
-		fmt.Fprintf(os.Stderr, "  ... and %d more\n", n)
-	}
-}
-
-func emitJSON(rs []discover.Result, rep discover.Report) error {
-	type entry struct {
-		Product  string            `json:"product"`
-		Center   string            `json:"center"`
-		Quality  string            `json:"quality"`
-		Filename string            `json:"filename"`
-		URI      string            `json:"uri"`
-		Local    bool              `json:"local"`
-		Size     int64             `json:"size"`
-		Values   map[string]string `json:"parameters"`
-	}
-	out := struct {
-		Results  []entry  `json:"results"`
-		Listed   int      `json:"directories_listed"`
-		Failures []string `json:"failures"`
-	}{Listed: rep.Listed, Failures: []string{}}
-
-	for _, r := range rs {
-		out.Results = append(out.Results, entry{
-			Product: r.Product, Center: r.AnalysisCenter(), Quality: r.Timeliness(),
-			Filename: r.Filename, URI: r.URI(), Local: r.Local,
-			Size: r.Size, Values: r.Values,
-		})
-	}
-	for _, f := range rep.Failures {
-		out.Failures = append(out.Failures, f.Error())
-	}
-	return writeJSON(os.Stdout, out)
-}
-
 func dash(s string) string {
 	if s == "" {
 		return "-"
@@ -668,49 +764,24 @@ func dash(s string) string {
 	return s
 }
 
-func truncate(s string, n int) string {
-	if len(s) <= n {
-		return s
-	}
-	return s[:n-1] + "…"
-}
-
-func dedup(xs []string) []string {
-	seen := map[string]bool{}
-	out := xs[:0]
-	for _, x := range xs {
-		if x == "" || seen[x] {
-			continue
-		}
-		seen[x] = true
-		out = append(out, x)
-	}
-	return out
-}
-
-// human formats a byte count. A negative size means the server did not report
-// one, which is common for HTTP index listings.
+// human formats a byte count; a negative size is unknown.
 func human(n int64) string {
-	if n < 0 {
-		return "?"
+	switch {
+	case n < 0:
+		return "-"
+	case n < 1<<10:
+		return fmt.Sprintf("%d B", n)
+	case n < 1<<20:
+		return fmt.Sprintf("%.1f KB", float64(n)/(1<<10))
+	case n < 1<<30:
+		return fmt.Sprintf("%.1f MB", float64(n)/(1<<20))
 	}
-	const unit = 1024
-	if n < unit {
-		return fmt.Sprintf("%dB", n)
-	}
-	v, exp := float64(n), 0
-	for v >= unit && exp < 4 {
-		v /= unit
-		exp++
-	}
-	return fmt.Sprintf("%.1f%c", v, "KMGT"[exp-1])
+	return fmt.Sprintf("%.1f GB", float64(n)/(1<<30))
 }
 
-// closeClient closes c and logs, rather than returns, any error. Close only
-// releases pooled connections and saves the advisory host health record, so a
-// failure there must be visible but must not change the command's exit code.
-func closeClient(c *client.Client, log *slog.Logger) {
-	if err := c.Close(); err != nil {
-		log.Warn("closing client", "err", err)
+func truncate(s string, n int) string {
+	if r := []rune(s); len(r) > n {
+		return string(r[:n-1]) + "…"
 	}
+	return s
 }

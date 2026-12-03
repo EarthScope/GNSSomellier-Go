@@ -1,0 +1,6 @@
+# GipsyX parameter, not in upstream gpm-specs.
+
+GNSSEXT:
+  - pattern: "(meta|eo|pcm|pos|tdp|wlpb)"
+  - description: JPL GipsyX product file type
+  - derivation: enum
