@@ -26,12 +26,9 @@ trusting a file were spread between fetch and provenance.
 - `fetch` decides what to download and bounds concurrency by staging disk
   (`StagingBytes`), not by the network; network concurrency is the network
   layer's job.
-- Sidecar JSON stays wire-compatible with the Python lockfile product record.
 
 ## Consequences
 
 - A truncated or corrupt file is never visible at a product's path.
 - `fetch.Outcome` reports cached, downloaded or evicted, and whether the file
   was expanded; `resolve.Item.Fetch` carries it.
-- Python's default lookup expects `_lock.json`, so it does not find these
-  sidecars on its own.
