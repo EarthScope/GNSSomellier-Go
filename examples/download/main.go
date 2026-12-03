@@ -38,7 +38,7 @@ func main() {
 		On(day).
 		Where("prodquality", "FINAL").
 		Where("analysiscenter", "WUM").
-		Sources("CDDIS")
+		FromHostSources("CDDIS")
 
 	// Download fetches what the query finds.
 	outcomes, _, err := query.Download(ctx)
