@@ -406,4 +406,4 @@ extensions are:
 
 ## License
 
-This repository has no `LICENSE` file yet.
+Apache License 2.0. See [`LICENSE`](LICENSE).
