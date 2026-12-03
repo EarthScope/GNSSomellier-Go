@@ -1,7 +1,7 @@
 # ADR-0009: Mirrors are walked one at a time and hedged; a search waits, a resolution is greedy
 
 - **Status:** Accepted, 2026-11-02; greedy rule amended 2026-11-03
-- **Recorded in:** `docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md`; `pkg/services/search`
+- **Recorded in:** `docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md` (removed in b6f7be8; `git show cde495a:docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md`); `pkg/services/search`
 
 ## Context
 
@@ -32,5 +32,5 @@ pace. In the benchmark, ATTOBX asked four servers when one would do and took
   wins, and a later mirror's better-ranked file is not consulted.
 - A greedy resolution can return before a slow preferred center answers.
 - Search reaches the network through `search.Lister`, so this behaviour is
-  checked without a network (`dev/search_seam.go`, see
+  tested without a network (`pkg/services/search/search_test.go`, see
   [ADR-0012](0012-interfaces-need-two-adapters.md)).

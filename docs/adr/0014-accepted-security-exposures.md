@@ -1,7 +1,7 @@
 # ADR-0014: Accepted exposures: SFTP host keys and credentials
 
 - **Status:** Accepted
-- **Recorded in:** `README.md` (Not implemented); `.blueprint/layers-and-abstractions.md` §6; `pkg/adapters/network/sftp.go`
+- **Recorded in:** `README.md` (Not implemented); [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §6; `pkg/adapters/network/sftp.go`
 
 ## Context
 

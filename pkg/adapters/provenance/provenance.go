@@ -26,6 +26,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"hash"
 	"io"
 	"os"
 	"path/filepath"
@@ -125,6 +126,22 @@ func trusted(path, checksum string) (bool, error) {
 	return true, nil
 }
 
+// Recorded returns the digest ("sha256:<hex>") and size the sidecar beside
+// path records, without reading the file. It reports false when there is no
+// sidecar, it cannot be read, or it records no hash; size is -1 when the
+// sidecar records none.
+func Recorded(path string) (hash string, size int64, ok bool) {
+	rec, err := readSidecar(path)
+	if err != nil || rec == nil || rec.Hash == "" {
+		return "", -1, false
+	}
+	size = -1
+	if rec.Size != nil {
+		size = *rec.Size
+	}
+	return rec.Hash, size, true
+}
+
 // remove deletes a file and its sidecar.
 func remove(path string) error {
 	return errors.Join(removeIfThere(path), removeIfThere(sidecarPath(path)))
@@ -143,6 +160,9 @@ func removeIfThere(path string) error {
 type Staged struct {
 	f    *os.File
 	dest string
+	// hash digests every byte written, so the file need not be read again
+	// to check a declared checksum or to record it in the sidecar.
+	hash hash.Hash
 }
 
 // Stage starts a file that will be committed to dest, creating dest's
@@ -155,11 +175,15 @@ func Stage(dest string) (*Staged, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Staged{f: f, dest: dest}, nil
+	return &Staged{f: f, dest: dest, hash: sha256.New()}, nil
 }
 
 // Write appends to the staged file.
-func (s *Staged) Write(p []byte) (int, error) { return s.f.Write(p) }
+func (s *Staged) Write(p []byte) (int, error) {
+	n, err := s.f.Write(p)
+	s.hash.Write(p[:n])
+	return n, err
+}
 
 // Rewind empties the staged file, so a transfer that is retried starts over
 // rather than appending to what an earlier attempt left.
@@ -167,6 +191,7 @@ func (s *Staged) Rewind() error {
 	if err := s.f.Truncate(0); err != nil {
 		return err
 	}
+	s.hash.Reset()
 	_, err := s.f.Seek(0, io.SeekStart)
 	return err
 }
@@ -181,8 +206,11 @@ func (s *Staged) Commit(size int64, checksum string, rec Record) (int64, error) 
 	if err != nil {
 		return 0, err
 	}
-	return n, writeSidecar(s.dest, rec)
+	return n, writeSidecar(s.dest, rec, s.sum(), n)
 }
+
+// sum is the "sha256:<hex>" digest of what has been written.
+func (s *Staged) sum() string { return "sha256:" + hex.EncodeToString(s.hash.Sum(nil)) }
 
 // publish checks the staged file and renames it into place, without a
 // sidecar.
@@ -205,11 +233,7 @@ func (s *Staged) publish(size int64, checksum string) (int64, error) {
 		return 0, fmt.Errorf("%s: got %d bytes, expected %d", s.dest, n, size)
 	}
 	if checksum != "" {
-		got, err := hashFile(s.f.Name())
-		if err != nil {
-			return 0, err
-		}
-		if got != checksum {
+		if got := s.sum(); got != checksum {
 			return 0, fmt.Errorf("%s: checksum %s does not match declared %s", s.dest, got, checksum)
 		}
 	}
@@ -293,17 +317,9 @@ func readSidecar(path string) (*sidecar, error) {
 	return &rec, nil
 }
 
-// writeSidecar records the file at path, with its hash and size.
-func writeSidecar(path string, rec Record) error {
-	info, err := os.Stat(path)
-	if err != nil {
-		return err
-	}
-	hash, err := hashFile(path)
-	if err != nil {
-		return err
-	}
-	size := info.Size()
+// writeSidecar records the file at path, whose digest is hash and whose size
+// is size.
+func writeSidecar(path string, rec Record, hash string, size int64) error {
 	b, err := json.MarshalIndent(sidecar{
 		Name:         rec.Product,
 		Timestamp:    time.Now().UTC().Format(time.RFC3339Nano),

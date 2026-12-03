@@ -1,7 +1,7 @@
 # ADR-0001: Layers by folder, imports point down only
 
 - **Status:** Accepted, 2026-12-02. Not yet enforced (see Consequences).
-- **Recorded in:** `.blueprint/layers-and-abstractions.md` §1, §2, §5
+- **Recorded in:** [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §1, §2, §5
 
 ## Context
 
@@ -30,11 +30,11 @@ door, not the only door: every package beneath it is usable on its own.
 - Where a new package goes is decided by which folder it is put in.
 - The domain model can be checked without a network.
 - **Nothing enforces the rule today.** The `internal/archtest` check the
-  blueprint describes was never committed. `go list` confirms the rule holds,
+  layers document describes was never committed. `go list` confirms the rule holds,
   but only by convention. Restoring the check is open work.
 - The model is not entirely free of I/O: `specifications.LoadDependency(path)`
   opens a directory on disk, and `Planner.PlanLocal` resolves a path against
   the working directory.
 
-See [the overview](../overview.md#how-the-code-is-arranged) for the Clean
-Architecture reading of these layers.
+See [the architecture](../architecture.md#layer-definitions) for the layer
+definitions and the rules between them.

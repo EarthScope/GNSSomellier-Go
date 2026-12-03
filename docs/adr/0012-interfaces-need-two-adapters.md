@@ -1,7 +1,7 @@
 # ADR-0012: An interface is added only when a second adapter exists
 
 - **Status:** Accepted, 2026-12-02; first application 2026-12-03
-- **Recorded in:** `.blueprint/layers-and-abstractions.md` §5
+- **Recorded in:** [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §5
 
 ## Context
 
@@ -16,10 +16,10 @@ health record.
 - Services take concrete types until a second adapter is actually written.
 - `search.Finder` takes a `search.Lister` (`List`, `Down`, `AnsweredSince`).
   `network.Manager` is one adapter; the scripted fake in
-  `dev/search_seam.go` is the second.
+  `pkg/services/search/search_test.go` is the second.
 - `fetch` and `app` still take the concrete `*network.Manager`, and `fetch`
   calls `provenance` directly. Fetch is checked against a `file` server in a
-  temporary directory (`dev/local_storage.go`).
+  temporary directory (`pkg/services/fetch/fetch_test.go`).
 
 ## Consequences
 

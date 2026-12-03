@@ -1,7 +1,7 @@
 # ADR-0003: Readable parameter names are resolved in one place
 
 - **Status:** Accepted, 2026-12-02
-- **Recorded in:** `.blueprint/layers-and-abstractions.md` §3 (`ParameterRegistry.Resolve`)
+- **Recorded in:** [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §3 (`ParameterRegistry.Resolve`)
 
 ## Context
 

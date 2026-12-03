@@ -1,7 +1,7 @@
 # ADR-0004: Local storage is a directory, searched as a file server
 
 - **Status:** Accepted, 2026-12-02
-- **Recorded in:** `.blueprint/layers-and-abstractions.md` §1.4, §1.5, §3
+- **Recorded in:** [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §1.4, §1.5, §3
 
 ## Context
 

@@ -1,7 +1,7 @@
 # ADR-0007: A bundle resolves whole to one family, chosen without I/O
 
 - **Status:** Accepted; `Choose` and `Result.Bundles` added 2026-12-03
-- **Recorded in:** `pkg/services/resolve/bundle.go`, `family.go`; `CONTEXT.md`
+- **Recorded in:** `pkg/services/resolve/bundle.go`, `family.go`; [`docs/domain/CONTEXT.md`](../domain/CONTEXT.md)
 
 ## Context
 
@@ -29,6 +29,7 @@ an internal string that callers re-derived, incorrectly.
 ## Consequences
 
 - Callers read the family from the result instead of rebuilding it.
-- Family choice is checked with made-up candidates (`dev/family_choice.go`).
+- Family choice is tested with made-up candidates
+  (`pkg/services/resolve/family_test.go`).
 - When no family is whole, every member reports the same failure, even members
   some source has.

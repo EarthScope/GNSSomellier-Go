@@ -68,7 +68,7 @@ Numbers are from the previous snapshot.
 - **`fetch` knows layout policy.** It reads each product's directory and keep-compressed rule from the catalog's layouts, and writes provenance sidecars.
 - **First declaration wins.** A server's credentials and bucket options come from whichever center's declaration reaches the network manager first.
 - ~~**`provenance` has a second, Python-style manifest model** (`LoadManifest`/`SaveManifest`) with no callers.~~ Removed; provenance now owns checking, staging, committing and expanding files in local storage.
-- **Five packages have no tests**: `pkg/app`, `query`, `search`, `fetch`, `resolve`. They are covered only by `dev/` scripts, most of which need a network.
+- ~~**Five packages have no tests**: `pkg/app`, `query`, `search`, `fetch`, `resolve`.~~ Every package now has tests that need no network ([ADR-0015](adr/0015-tests-need-no-network.md)).
 
 ## Data gaps (not layering issues)
 

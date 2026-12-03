@@ -81,6 +81,12 @@ var (
 	// ErrStalled is the cause of a transfer that made no progress for
 	// Options.StallTimeout.
 	ErrStalled = errors.New("transfer stalled")
+	// ErrDenied reports a server that refused the credentials it was given,
+	// or asked for some: an HTTP 401 or 403, an FTP 530, an SSH login
+	// refused, or an object store's permission error. It is never retried,
+	// since the next attempt would send the same credentials, and it says
+	// nothing against the server's health.
+	ErrDenied = errors.New("access denied: credentials missing or refused")
 )
 
 // Options configures a Manager. The zero value of any field selects its
@@ -104,6 +110,10 @@ type Options struct {
 	// HealthFile is where servers that failed to answer are remembered
 	// between runs. Empty keeps the record in memory for this Manager only.
 	HealthFile string
+	// Credentials supplies logins for HTTPS hosts, such as NASA Earthdata's
+	// for CDDIS, or a bearer token for an API. Nil sends none beyond what
+	// server specs carry. See Credentials, Netrc and DefaultNetrc.
+	Credentials Credentials
 }
 
 func (o Options) withDefaults() Options {

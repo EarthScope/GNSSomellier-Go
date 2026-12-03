@@ -264,3 +264,27 @@ func TestCompileCentersInvalidPinPattern(t *testing.T) {
 		t.Errorf("err = %v", err)
 	}
 }
+
+func TestCompileServerListing(t *testing.T) {
+	fx := centerFixture(t)
+	no := false
+	specs := []*specifications.CenterSpec{{
+		Source: "api.yaml", ID: "API", Name: "Api", Pos: at("api.yaml", 1),
+		Servers: []specifications.Server{
+			{ID: "api", Hostname: "https://api.example", Listing: &no},
+			{ID: "web", Hostname: "https://web.example"},
+		},
+	}}
+	reg, diags := pc.CompileCenters(specs, fx.products, fx.params)
+	if err := diags.Err(); err != nil {
+		t.Fatal(err)
+	}
+	c, _ := reg.Get("API")
+	got := map[string]bool{}
+	for _, s := range c.Servers() {
+		got[s.ID] = s.Unlisted
+	}
+	if !got["api"] || got["web"] {
+		t.Errorf("Unlisted = %v, want api only: listing defaults to true", got)
+	}
+}

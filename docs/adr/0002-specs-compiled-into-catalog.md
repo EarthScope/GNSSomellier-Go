@@ -1,7 +1,7 @@
 # ADR-0002: Specifications are data, compiled in stages into an immutable catalog
 
 - **Status:** Accepted, 2026-12-02
-- **Recorded in:** `docs/superpowers/specs/2026-12-02-spec-compiler-design.md`
+- **Recorded in:** `docs/superpowers/specs/2026-12-02-spec-compiler-design.md` (removed in b6f7be8; `git show cde495a:docs/superpowers/specs/2026-12-02-spec-compiler-design.md`)
 
 ## Context
 
@@ -40,8 +40,9 @@ and compiled result.
   take compiled values and do no compiling of their own.
 - Strict decoding rejects keys the Go port does not implement, such as
   Python's `refresh_on_force`, instead of silently resolving a different spec.
-- Re-syncing from upstream (`scripts/sync-specs.sh`) replaces the files, so
-  local changes listed in `pkg/defaults/specs/UPSTREAM-PENDING.md` must be
-  re-applied.
+- Re-syncing from upstream replaces the files, so local changes must be
+  re-applied. The sync script and the list of local changes were removed in
+  b6f7be8; both are still at `cde495a` (`scripts/sync-specs.sh`,
+  `pkg/defaults/specs/UPSTREAM-PENDING.md`).
 - Dependencies are deliberately not part of the catalog; see
   [ADR-0006](0006-dependencies-bound-not-compiled.md).

@@ -205,7 +205,10 @@ func (b *ftpBackend) dialAnyMode(ctx context.Context) (*ftpConn, error) {
 	}
 	c, tlsErr := b.dialMode(ctx, true)
 	if tlsErr != nil {
-		return nil, fmt.Errorf("plain: %w; explicit TLS: %w", err, tlsErr)
+		// Only the TLS attempt's error is wrapped: it is the one that decides
+		// how the failure is classified. A plain login refused with 530 says
+		// "use TLS", not "your credentials are wrong".
+		return nil, fmt.Errorf("plain: %v; explicit TLS: %w", err, tlsErr)
 	}
 	b.mode.Store(modeTLS)
 	return c, nil
@@ -277,6 +280,10 @@ func (b *ftpBackend) dialMode(ctx context.Context, useTLS bool) (*ftpConn, error
 	}
 	if err := conn.Login(b.user, b.pass); err != nil {
 		socks.abort()
+		var te *textproto.Error
+		if errors.As(err, &te) && te.Code == ftp.StatusNotLoggedIn {
+			return nil, fmt.Errorf("ftp login %s: %w: %w", b.addr, ErrDenied, err)
+		}
 		return nil, fmt.Errorf("ftp login %s: %w", b.addr, err)
 	}
 	controlUp.Store(true)

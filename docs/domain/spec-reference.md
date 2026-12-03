@@ -7,7 +7,7 @@ center, a product or a Dependency needs a YAML file, not code.
 
 The built-in specifications are embedded from
 [`pkg/defaults/specs/`](../../pkg/defaults/specs/): a vendored copy of
-upstream `gpm-specs` (see [`SOURCE`](../../pkg/defaults/specs/SOURCE)) plus
+upstream `gpm-specs` (EarthScope/GNSS-PPP-ETL at commit `8758b874`) plus
 files local to this repository (the GipsyX products and the query names).
 Setting `$GNSSOMMELIER_SPECS` to a directory with the same layout makes
 `defaults.App` use it in place of the built-in specs.
@@ -343,7 +343,7 @@ A constraint limits a field to one value or to any of a list, for example
 `constraints: {TTT: FIN}` in `pride-pppar-final.yaml` and
 `constraints: {TTT: [RTS, ULT]}` in `pride-pppar-realtime.yaml`.
 
-How the resolver reads these (see [CONTEXT.md](../../CONTEXT.md)):
+How the resolver reads these (see [CONTEXT.md](CONTEXT.md)):
 
 - A Preference ranks candidates and never excludes them. Values not listed rank
   after every listed value, and values compare without regard to case.

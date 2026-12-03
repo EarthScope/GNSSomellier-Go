@@ -98,10 +98,13 @@ func (b *blobBackend) Fetch(ctx context.Context, file string, w io.Writer) (int6
 
 func (b *blobBackend) Close() error { return b.bucket.Close() }
 
-// blobErr reports a missing key as ErrNotFound.
+// blobErr reports a missing key as ErrNotFound and a refusal as ErrDenied.
 func blobErr(path string, err error) error {
-	if gcerrors.Code(err) == gcerrors.NotFound {
+	switch gcerrors.Code(err) {
+	case gcerrors.NotFound:
 		return fmt.Errorf("%s: %w", path, ErrNotFound)
+	case gcerrors.PermissionDenied:
+		return fmt.Errorf("%s: %w: %w", path, ErrDenied, err)
 	}
 	return fmt.Errorf("%s: %w", path, err)
 }

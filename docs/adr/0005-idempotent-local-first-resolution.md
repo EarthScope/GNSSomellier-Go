@@ -1,7 +1,7 @@
 # ADR-0005: Resolution is idempotent; no manifests, leases or coordination
 
 - **Status:** Accepted, 2026-12-02
-- **Recorded in:** `.blueprint/layers-and-abstractions.md` §1.6, §6; `pkg/services/resolve` package doc
+- **Recorded in:** [`docs/layers-and-abstractions.md`](../layers-and-abstractions.md) §1.6, §6; `pkg/services/resolve` package doc
 
 ## Context
 

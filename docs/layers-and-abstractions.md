@@ -1,10 +1,10 @@
 # GNSSomellier-Go — layers, abstractions and interfaces
 
-Status: as built, 2026-12-02 (uncommitted). It replaces the earlier proposal, most of which the migration into `pkg/` carried out in a different shape. `.blueprint/concerns.md` lists who owns what and what is still open.
+Status: as built, 2026-12-02 (uncommitted). It replaces the earlier proposal, most of which the migration into `pkg/` carried out in a different shape. [concerns.md](concerns.md) lists who owns what and what is still open.
 
 ## 1. Principles
 
-1. **Imports go down only.** The core stays pure. `internal/archtest` was meant to enforce it but was never committed, so the rule holds by convention ([ADR-0001](../docs/adr/0001-layers-by-folder.md)).
+1. **Imports go down only.** The core stays pure. `internal/archtest` was meant to enforce it but was never committed, so the rule holds by convention ([ADR-0001](adr/0001-layers-by-folder.md)).
 2. **`pkg/app` is the front door, not the only door.** Every package beneath it is importable and usable alone; `App` adds wiring and no logic.
 3. **The network package owns everything about talking to a server**: limits, retries, listing reuse and health. The layers above decide what to ask for and in what order.
 4. **Planning is pure.** A query becomes search targets without touching a server or a disk. The local cache is a directory path given as an argument, never state the planner holds.
@@ -124,7 +124,7 @@ outcomes, _, _ := q.Download(ctx)
 
 - A package's parent folder is its layer: `pkg/model`, `pkg/adapters`, `pkg/services`. `archtest` ranks by that folder, so a new package is placed by where it is put. Within a folder packages may import each other (in `pkg/model`: `catalog` and `query` use `specifications` and `template`).
 - No package under `pkg/model` imports `net`, `os/exec`, `os/signal` or `pkg/adapters/network`; `archtest` checks it.
-- `pkg/services/search` takes a `search.Lister` (List, Down, AnsweredSince). It came back once a fake was written: `dev/search_seam.go` scripts one to check hedging, abandonment and down-skipping, which a `File` server cannot exercise because file servers keep no health record. `network.Manager` is the other implementation. `pkg/services/fetch` and `pkg/app` still take the concrete `*network.Manager`; fetch is checked against a `File` server in a temporary directory (`dev/local_storage.go`).
+- `pkg/services/search` takes a `search.Lister` (List, Down, AnsweredSince). It came back once a fake was written: the search tests script one to check hedging, abandonment and down-skipping, which a `File` server cannot exercise because file servers keep no health record. `network.Manager` is the other implementation. `pkg/services/fetch` and `pkg/app` still take the concrete `*network.Manager`; fetch's tests run it against a `File` server in a temporary directory.
 - `pkg/services/resolve` composes `query.Planner`, `search.Finder` and `fetch.Fetcher`, and holds no state of its own.
 - `pkg/services/fetch` imports `pkg/services/search` for `Result`, which is a public type with a public target, so a result built by hand can be fetched.
 - Nothing in `pkg/` imports from `internal/`, which holds only `archtest`. Sharing and keeping listings is an unexported part of `pkg/adapters/network` (`shared.go`); `pkg/services/fetch` keeps two callers off one file with a lock per destination, and relies on its own on-disk check to make the second one a cache hit.
@@ -137,4 +137,4 @@ outcomes, _, _ := q.Download(ctx)
 - **Direct fetch.** `SearchTarget.Name` gives the file's name when every field is bound (the file is that name, or that name plus a compression suffix), but nothing uses it yet: a search still lists the directory.
 - **Credentials.** A server is anonymous unless its hostname URL carries a user and password; `~/.netrc` is not read.
 - **The Python client.** The fluent surface mirrors `ProductQuery`, but `Sources` takes center IDs only, and the JSON shapes the CLI prints are not fixed jointly.
-- **Tests.** The service and composition layers have none; see `.blueprint/concerns.md`.
+- **Tests.** Every package has tests that need no network; live checks against the real servers are the scripts in `dev/` ([ADR-0015](adr/0015-tests-need-no-network.md)).

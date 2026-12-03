@@ -21,6 +21,10 @@ type Server struct {
 	// MaxConns is the most connections to hold open to the server at once.
 	// Zero means the spec declares none.
 	MaxConns int `yaml:"max_connections"`
+	// Listing is false for a server that cannot list its directories, such
+	// as an HTTP API with no index pages. Files on it are looked for by exact
+	// name. Nil, the key being absent, means it can.
+	Listing *bool `yaml:"listing"`
 	// Desc is free text for people.
 	Desc string `yaml:"description"`
 	// Pos is where the server's list item sits in its file.

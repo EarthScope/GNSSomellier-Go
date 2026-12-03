@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"io"
+	"net/http"
 	"sort"
 	"strings"
 	"sync"
@@ -21,6 +22,9 @@ import (
 type Manager struct {
 	opts   Options
 	health *health
+	// http is the client every HTTP server uses: one cookie jar and one set
+	// of credentials per Manager.
+	http *http.Client
 
 	mu      sync.Mutex
 	servers map[string]*server
@@ -30,7 +34,11 @@ type Manager struct {
 // New constructs a Manager.
 func New(o Options) *Manager {
 	o = o.withDefaults()
-	return &Manager{opts: o, health: openHealth(o.HealthFile), servers: map[string]*server{}}
+	return &Manager{
+		opts: o, health: openHealth(o.HealthFile),
+		http:    newHTTPClient(o.Credentials),
+		servers: map[string]*server{},
+	}
 }
 
 // List returns the entries in dir on srv whose names start with prefix; an
@@ -132,7 +140,7 @@ func (c *Manager) server(srv catalog.Server) (*server, error) {
 		s.lim.lower(limitOf(srv))
 		return s, nil
 	}
-	s, err := newServer(srv, key, c.opts, c.health)
+	s, err := newServer(srv, key, c.opts, c.health, c.http)
 	if err != nil {
 		return nil, err
 	}

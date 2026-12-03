@@ -7,6 +7,7 @@ import (
 	"io"
 	"net"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
@@ -97,6 +98,11 @@ func (b *sftpBackend) dial(ctx context.Context) (*sftpConn, error) {
 	conn, chans, reqs, err := ssh.NewClientConn(raw, b.addr, b.cfg)
 	if err != nil {
 		_ = raw.Close()
+		// The ssh package has no typed error for a refused login, only this
+		// message.
+		if strings.Contains(err.Error(), "unable to authenticate") {
+			return nil, fmt.Errorf("sftp login %s: %w: %w", b.addr, ErrDenied, err)
+		}
 		return nil, fmt.Errorf("sftp login %s: %w", b.addr, err)
 	}
 	client := ssh.NewClient(conn, chans, reqs)
@@ -164,10 +170,13 @@ func (b *sftpBackend) Close() error {
 	return nil
 }
 
-// sftpErr reports a missing path as ErrNotFound.
+// sftpErr reports a missing path as ErrNotFound and a refusal as ErrDenied.
 func sftpErr(path string, err error) error {
-	if errors.Is(err, os.ErrNotExist) {
+	switch {
+	case errors.Is(err, os.ErrNotExist):
 		return fmt.Errorf("%s: %w", path, ErrNotFound)
+	case errors.Is(err, os.ErrPermission):
+		return fmt.Errorf("%s: %w: %w", path, ErrDenied, err)
 	}
 	return fmt.Errorf("%s: %w", path, err)
 }
