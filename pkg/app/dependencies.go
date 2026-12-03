@@ -8,9 +8,8 @@ import (
 	"slices"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/pkg/query"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/resolve"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/resolve"
 	"golang.org/x/sync/errgroup"
 )
 
@@ -19,7 +18,7 @@ import (
 // specifications.LoadDependency. It is kept under its name, for Dependency to
 // find. Adding a second dependency with the same name is an error.
 //
-//	dep, err := specifications.LoadDependency("gipsyx-final.yaml")
+//	dep, err := specifications.LoadDependency("my-products.yaml")
 //	err = a.AddDependency(dep)
 func (a *App) AddDependency(dep *specifications.Dependency) error {
 	if dep == nil || dep.Name == "" {
@@ -45,8 +44,8 @@ func (a *App) Dependencies() []string {
 // date. Start one with App.Dependency, give it a date, and run it with
 // Resolve.
 //
-//	res, err := a.Dependency("gipsyx-final").On(query.Date(date)).Resolve(ctx, resolve.Options{})
-//	path, ok := res.Path("JPL_GNSS")
+//	res, err := a.Dependency("my-products").On(date).Resolve(ctx, resolve.Options{})
+//	path, ok := res.Path("JPL_GNSS_POS")
 //
 // Resolving is idempotent: files already in the local cache directory are
 // found there and nothing is asked of any server, so it is the one call a job
@@ -78,22 +77,10 @@ func (a *App) Dependency(name string) Resolution {
 	return Resolution{app: a, dep: dep}
 }
 
-// On sets what to resolve the dependency on, by named parameter only. It
-// takes the processing date, with query.Date; the dependency's own
-// constraints decide the rest, so query.Quality is an error here.
-//
-//	.On(query.Date(day))
-func (d Resolution) On(params ...query.Param) Resolution {
-	for _, p := range params {
-		switch p := p.(type) {
-		case query.Date:
-			d.start, d.end = p.Time(), p.Time()
-		case query.Quality:
-			if d.err == nil {
-				d.err = errors.New("app: a dependency's own constraints decide quality: On takes only query.Date here")
-			}
-		}
-	}
+// On sets the date to resolve the dependency for. The dependency's own
+// constraints decide everything else.
+func (d Resolution) On(date time.Time) Resolution {
+	d.start, d.end = date, date
 	return d
 }
 
@@ -120,7 +107,7 @@ func (d Resolution) Resolve(ctx context.Context, o resolve.Options) (resolve.Res
 		return resolve.Result{}, err
 	}
 	if len(dates) != 1 {
-		return resolve.Result{}, errors.New("app: Resolve takes one date: use On(query.Date(...)), or ResolveRange for a range")
+		return resolve.Result{}, errors.New("app: Resolve takes one date: use On, or ResolveRange for a range")
 	}
 	return d.app.resolver.Resolve(ctx, dep, dates[0], d.options(o))
 }
@@ -175,7 +162,7 @@ func (d Resolution) prepare() (*specifications.Dependency, []time.Time, error) {
 		return nil, nil, d.err
 	}
 	if d.start.IsZero() {
-		return nil, nil, errors.New("app: no date: call On(query.Date(...)) or OnRange before Resolve")
+		return nil, nil, errors.New("app: no date: call On or OnRange before Resolve")
 	}
 	if d.end.Before(d.start) {
 		return nil, nil, fmt.Errorf("app: range start %s is after its end %s",

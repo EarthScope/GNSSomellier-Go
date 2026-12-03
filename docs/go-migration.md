@@ -310,15 +310,15 @@ Layers, bottom up. Each depends only on those above it in this list.
 
 | Package | Responsibility | Replaces |
 |---|---|---|
-| `pkg/template` | compile `{FIELD}` templates; render and build matchers | `PathTemplate`, `interpolate`, `infer_from_regex` |
-| `pkg/specifications` | YAML → parse-only structs with source positions (one file per spec kind); loads dependencies | the `from_yaml` methods |
-| `pkg/catalog` | spec compiler: `CompileX` stages and `Compile` driver build immutable live types; servers with an enumerated protocol | `Format`/`Product`/`ResourceCatalog`, `ProductRegistry` |
-| `pkg/query` | query → search targets (directories + matchers); filename → product; a local cache directory planned as a file server | `SearchPlanner`, `WorkSpace` |
-| `pkg/network` | FTP/FTPS/HTTP(S)/S3/file; per-server limits, retry, listing reuse, health | `ConnectionPool*`, `fsspec` |
-| `pkg/provenance` | provenance records and validation | `lockfile/*` |
-| `pkg/search` | find targets on servers, match, rank | `WormHole`, `ranking` |
-| `pkg/fetch` | verified download, decompress, sidecar | `DownloadPipeline` |
-| `pkg/resolve` | make a dependency complete for a date | `ResolvePipeline` |
+| `pkg/model/template` | compile `{FIELD}` templates; render and build matchers | `PathTemplate`, `interpolate`, `infer_from_regex` |
+| `pkg/model/specifications` | YAML → parse-only structs with source positions (one file per spec kind); loads dependencies | the `from_yaml` methods |
+| `pkg/model/catalog` | spec compiler: `CompileX` stages and `Compile` driver build immutable live types; servers with an enumerated protocol | `Format`/`Product`/`ResourceCatalog`, `ProductRegistry` |
+| `pkg/model/query` | query → search targets (directories + matchers); filename → product; a local cache directory planned as a file server | `SearchPlanner`, `WorkSpace` |
+| `pkg/adapters/network` | FTP/FTPS/HTTP(S)/S3/file; per-server limits, retry, listing reuse, health | `ConnectionPool*`, `fsspec` |
+| `pkg/adapters/provenance` | provenance records and validation | `lockfile/*` |
+| `pkg/services/search` | find targets on servers, match, rank | `WormHole`, `ranking` |
+| `pkg/services/fetch` | verified download, decompress, sidecar | `DownloadPipeline` |
+| `pkg/services/resolve` | make a dependency complete for a date | `ResolvePipeline` |
 | `pkg/app` | wiring, fluent `Query` and `Resolution`, added dependencies, default catalog | `GNSSClient.from_defaults`, `ProductQuery` |
 | `cmd/gnssommelier` | CLI | `gpm-cli` |
 
@@ -354,7 +354,7 @@ Python nests three independent `ThreadPoolExecutor`s — dates in `ProductQuery`
 open far more connections per center than `max_connections` suggests, which
 matters because CDDIS throttles anonymous FTPS.
 
-Go has one `network.Client` in which every server has its own limiter, sized to
+Go has one `network.Manager` in which every server has its own limiter, sized to
 the `max_connections` its spec declares, that every operation passes through
 whatever level of fan-out it came from. Callers may start any number of
 goroutines; the limiter bounds what reaches each server, and one permit is held
@@ -458,8 +458,8 @@ either becoming a wrapper for the other. Closing the cloud-storage and
 dependency-resolution gaps is the prerequisite, and those are the two items to
 scope next — roughly 700–900 lines by the estimates above.
 
-Either way, the spec compiler in `pkg/catalog` and the template
-engine in `pkg/template` describe changes worth making in Python too. Collapsing
+Either way, the spec compiler in `pkg/model/catalog` and the template
+engine in `pkg/model/template` describe changes worth making in Python too. Collapsing
 the three catalogs and separating value-from-pattern would recover a large part
 of the planning cost without changing language at all.
 
@@ -473,7 +473,7 @@ go test ./... && go build -o gnssommelier ./cmd/gnssommelier
 
 ```bash
 ./gnssommelier catalog
-./gnssommelier search ORBIT -date 2025-01-15 -quality FINAL -prefer AAA=COD,WUM
+./gnssommelier search ORBIT -date 2025-01-15 -where prodquality=FINAL -prefer AAA=COD,WUM
 ./gnssommelier classify WUM0MGXRAP_20250150000_01D_05M_ORB.SP3
 ```
 

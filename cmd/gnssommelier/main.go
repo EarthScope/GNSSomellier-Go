@@ -11,23 +11,23 @@ import (
 	"errors"
 	"flag"
 	"fmt"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/defaults"
 	"os"
 	"os/signal"
-	"path/filepath"
 	"sort"
 	"strings"
 	"syscall"
 	"text/tabwriter"
 	"time"
 
+	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/network"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/app"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/catalog"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/fetch"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/network"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/query"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/resolve"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/search"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/resolve"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/search"
 )
 
 const usage = `gnssommelier — GNSS product discovery and download
@@ -135,18 +135,8 @@ func (c *commonFlags) bind(fs *flag.FlagSet) {
 		"abandon a download after this long with no data (no total download limit)")
 	fs.DurationVar(&c.hedgeDelay, "hedge-delay", search.DefaultHedgeDelay,
 		"ask the next mirror if one has not answered after this long (negative: never)")
-	fs.StringVar(&c.net.HealthFile, "health-file", defaultHealthFile(),
+	fs.StringVar(&c.net.HealthFile, "health-file", defaults.HealthFile(),
 		"remember unreachable servers between runs here (empty: don't)")
-}
-
-// defaultHealthFile is hosts.json in the user cache directory, or "" (no
-// persistence) when the platform has none.
-func defaultHealthFile() string {
-	dir, err := os.UserCacheDir()
-	if err != nil {
-		return ""
-	}
-	return filepath.Join(dir, "gnssommelier", "hosts.json")
 }
 
 // catalog compiles the specifications the flags name: the built-in ones (or
@@ -154,18 +144,18 @@ func defaultHealthFile() string {
 func (c *commonFlags) catalog() (*catalog.Catalog, error) {
 	base := c.specDir
 	if base == "" {
-		base = os.Getenv(app.SpecsEnv)
+		base = os.Getenv(defaults.SpecsEnv)
 	}
 	if base != "" && len(c.specs) == 0 {
-		return app.LoadCatalog(base)
+		return defaults.LoadCatalog(base)
 	}
 	if base == "" && len(c.specs) == 0 {
-		return app.DefaultCatalog()
+		return defaults.Catalog()
 	}
 	var src catalog.Sources
 	var err error
 	if base == "" {
-		src, err = app.DefaultSources()
+		src, err = defaults.Sources()
 	} else {
 		err = src.AddTreeFS(os.DirFS(base), base)
 	}
@@ -186,7 +176,7 @@ func (c *commonFlags) app() (*app.App, error) {
 	if err != nil {
 		return nil, config(err)
 	}
-	a, err := app.NewFromCatalog(cat, app.Options{BaseDir: c.baseDir, Network: c.net, HedgeDelay: c.hedgeDelay})
+	a, err := app.New(cat, app.Options{BaseDir: c.baseDir, Network: c.net, HedgeDelay: c.hedgeDelay})
 	if err != nil {
 		return nil, config(err)
 	}
@@ -275,7 +265,6 @@ func cmdSearch(ctx context.Context, args []string, download bool) error {
 		common  commonFlags
 		date    = fs.String("date", "", "UTC date, YYYY-MM-DD (required)")
 		to      = fs.String("to", "", "end date for a range, inclusive")
-		quality = fs.String("quality", "", "solution quality: FINAL, RAPID or ULTRA")
 		where   repeatable
 		prefer  repeatable
 		centers repeatable
@@ -285,14 +274,14 @@ func cmdSearch(ctx context.Context, args []string, download bool) error {
 		limit   = fs.Int("limit", 0, "use at most n results (0 = all)")
 	)
 	common.bind(fs)
-	fs.Var(&where, "where", "constrain a field: KEY=VALUE or KEY=V1,V2 (repeatable)")
+	fs.Var(&where, "where", "constrain a parameter: NAME=VALUE or NAME=V1,V2, e.g. prodquality=FINAL or TTT=FIN (repeatable)")
 	fs.Var(&prefer, "prefer", "rank by a field: FIELD=V1,V2 (repeatable)")
 	fs.Var(&centers, "center", "restrict to a center id (repeatable)")
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(),
 			"usage: gnssommelier %s <PRODUCT> -date YYYY-MM-DD [flags]\n\n"+
 				"example:\n"+
-				"  gnssommelier %s ORBIT -date 2025-01-15 -quality FINAL -prefer AAA=COD,WUM\n\nflags:\n", name, name)
+				"  gnssommelier %s ORBIT -date 2025-01-15 -where prodquality=FINAL -prefer AAA=COD,WUM\n\nflags:\n", name, name)
 		fs.PrintDefaults()
 	}
 	rest := parseArgs(fs, args)
@@ -316,12 +305,9 @@ func cmdSearch(ctx context.Context, args []string, download bool) error {
 
 	q := a.Query().ForProduct(strings.ToUpper(rest[0])).Sources(centers...).Limit(*limit)
 	if end.IsZero() {
-		q = q.On(query.Date(start))
+		q = q.On(start)
 	} else {
 		q = q.OnRange(start, end)
-	}
-	if *quality != "" {
-		q = q.On(query.Quality(*quality))
 	}
 	for _, pair := range where {
 		k, vs, err := parseKV(pair)
@@ -465,6 +451,26 @@ func jsonFailures(rep search.Report) []string {
 // resolve
 // ---------------------------------------------------------------------------
 
+// dependency loads the dependency arg names: a YAML file, or one of the
+// built-in dependencies by name.
+func dependency(arg string) (*specifications.Dependency, error) {
+	if _, err := os.Stat(arg); err == nil {
+		return specifications.LoadDependency(arg)
+	}
+	builtin, err := defaults.Dependencies()
+	if err != nil {
+		return nil, err
+	}
+	var names []string
+	for _, dep := range builtin {
+		if dep.Name == arg {
+			return dep, nil
+		}
+		names = append(names, dep.Name)
+	}
+	return nil, fmt.Errorf("%s: not a file, and not a built-in dependency (%s)", arg, strings.Join(names, ", "))
+}
+
 func cmdResolve(ctx context.Context, args []string) error {
 	fs := flag.NewFlagSet("resolve", flag.ExitOnError)
 	var (
@@ -478,12 +484,12 @@ func cmdResolve(ctx context.Context, args []string) error {
 	common.bind(fs)
 	fs.Usage = func() {
 		fmt.Fprintf(fs.Output(),
-			"usage: gnssommelier resolve <DEPENDENCY.yaml> -date YYYY-MM-DD [flags]\n\n"+
+			"usage: gnssommelier resolve <DEPENDENCY.yaml | NAME> -date YYYY-MM-DD [flags]\n\n"+
 				"Makes every product a dependency file lists present in -base-dir. Products\n"+
 				"already there are found there; only the missing ones are searched for and\n"+
 				"downloaded, so running it again costs no network.\n\n"+
 				"example:\n"+
-				"  gnssommelier resolve gipsyx-final.yaml -date 2025-01-15 -base-dir /data/gnss\n\nflags:\n")
+				"  gnssommelier resolve gipsyx-final -date 2025-01-15 -base-dir /data/gnss\n\nflags:\n")
 		fs.PrintDefaults()
 	}
 	rest := parseArgs(fs, args)
@@ -508,7 +514,7 @@ func cmdResolve(ctx context.Context, args []string) error {
 	}
 	defer closeApp(a)
 
-	dep, err := specifications.LoadDependency(rest[0])
+	dep, err := dependency(rest[0])
 	if err != nil {
 		return config(err)
 	}

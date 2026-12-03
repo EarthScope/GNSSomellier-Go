@@ -1,0 +1,124 @@
+# JPL native GipsyX offerings, added to the JPL center; they use its
+# jpl_sideshow server. Each file type is offered as Final and as Rapid, from
+# one directory per solution.
+extends: JPL
+
+products:
+  # ── Final ────────────────────────────────────────────────────────
+  - id: jpl_gnss_meta_final
+    product_name: JPL_GNSS_META
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX meta file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_eo_final
+    product_name: JPL_GNSS_EO
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX eo file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_pcm_final
+    product_name: JPL_GNSS_PCM
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX pcm file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_pos_final
+    product_name: JPL_GNSS_POS
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX pos file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_tdp_final
+    product_name: JPL_GNSS_TDP
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX tdp file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  - id: jpl_gnss_wlpb_final
+    product_name: JPL_GNSS_WLPB
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX wlpb file, Final solution
+    parameters:
+      - {name: TTT, value: FIN}
+    directory: {pattern: "pub/JPL_GNSS_Products/Final/{YYYY}/"}
+
+  # ── Rapid ────────────────────────────────────────────────────────
+  - id: jpl_gnss_meta_rapid
+    product_name: JPL_GNSS_META
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX meta file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_eo_rapid
+    product_name: JPL_GNSS_EO
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX eo file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_pcm_rapid
+    product_name: JPL_GNSS_PCM
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX pcm file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_pos_rapid
+    product_name: JPL_GNSS_POS
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX pos file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_tdp_rapid
+    product_name: JPL_GNSS_TDP
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX tdp file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_wlpb_rapid
+    product_name: JPL_GNSS_WLPB
+    server_id: jpl_sideshow
+    available: true
+    description: JPL native GipsyX wlpb file, Rapid solution
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}
+
+  - id: jpl_gnss_rapid_done
+    product_name: JPL_GNSS_DONE
+    server_id: jpl_sideshow
+    available: true
+    description: JPL Rapid GipsyX completion marker
+    parameters:
+      - {name: TTT, value: RAP}
+    directory: {pattern: "pub/JPL_GNSS_Products/Rapid/{YYYY}/"}

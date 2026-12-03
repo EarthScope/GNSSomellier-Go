@@ -1,13 +1,13 @@
-// Package app is the high-level entry point: an App loads the specifications,
-// owns the network client, and answers queries built with a fluent Query.
+// Package app is the high-level entry point: an App takes a compiled catalog,
+// owns the network manager, and answers queries built with a fluent Query.
 //
-//	a, err := app.New(app.Options{})
+//	a, err := defaults.App(app.Options{})
 //	defer a.Close()
 //
 //	report, err := a.Query().
 //		ForProduct("ORBIT").
-//		On(query.Date(date)).
-//		On(query.Quality("FINAL")).
+//		On(date).
+//		Where("prodquality", "FINAL").
 //		Sources("COD", "ESA").
 //		Search(ctx)
 //
@@ -22,23 +22,21 @@ package app
 
 import (
 	"fmt"
-	"os"
 	"path/filepath"
 	"strings"
 	"sync"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/pkg/catalog"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/fetch"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/network"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/query"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/resolve"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/search"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/network"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/resolve"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/search"
 )
 
-// Options configures an App. The zero value uses the built-in specifications
-// and every default.
+// Options configures an App. The zero value uses every default.
 type Options struct {
 	// BaseDir is the local cache directory. When set, a search looks there
 	// before asking any server, and Download and Resolve store what they
@@ -48,10 +46,6 @@ type Options struct {
 	// StagingBytes caps the total size of downloads in progress at once.
 	// Zero selects fetch.DefaultStagingBytes.
 	StagingBytes int64
-	// SpecDir is a directory of specifications to use in place of the
-	// built-in ones. Empty uses $GNSSOMMELIER_SPECS when it is set, and the
-	// built-in specifications otherwise.
-	SpecDir string
 	// Network configures timeouts, retries and where server health is
 	// remembered between runs.
 	Network network.Options
@@ -65,7 +59,7 @@ type Options struct {
 // it when done. It is safe for concurrent use, AddDependency included.
 type App struct {
 	cat     *catalog.Catalog
-	net     *network.Client
+	net     *network.Manager
 	planner *query.Planner
 	finder  *search.Finder
 	// baseDir is the local cache directory, absolute; "" when there is none.
@@ -78,18 +72,9 @@ type App struct {
 	dependencies map[string]*specifications.Dependency
 }
 
-// New loads the specifications and returns an App over them.
-func New(o Options) (*App, error) {
-	cat, err := loadCatalog(o.SpecDir)
-	if err != nil {
-		return nil, err
-	}
-	return NewFromCatalog(cat, o)
-}
-
-// NewFromCatalog returns an App over a catalog the caller compiled.
-// Options.SpecDir is ignored.
-func NewFromCatalog(cat *catalog.Catalog, o Options) (*App, error) {
+// New returns an App over cat. For the built-in specifications use
+// defaults.App, or pass defaults.Catalog here.
+func New(cat *catalog.Catalog, o Options) (*App, error) {
 	baseDir := ""
 	if o.BaseDir != "" {
 		if strings.Contains(o.BaseDir, "://") {
@@ -114,25 +99,13 @@ func NewFromCatalog(cat *catalog.Catalog, o Options) (*App, error) {
 	return a, nil
 }
 
-// loadCatalog picks the specifications: the named directory, else the one
-// $GNSSOMMELIER_SPECS names, else the built-in ones.
-func loadCatalog(specDir string) (*catalog.Catalog, error) {
-	if specDir == "" {
-		specDir = os.Getenv(SpecsEnv)
-	}
-	if specDir == "" {
-		return DefaultCatalog()
-	}
-	return LoadCatalog(specDir)
-}
-
 // Catalog returns the compiled specifications: every product, center, server
 // and offering.
 func (a *App) Catalog() *catalog.Catalog { return a.cat }
 
 // Network returns the client the App talks to servers with, for fetching a
 // result or reading its statistics.
-func (a *App) Network() *network.Client { return a.net }
+func (a *App) Network() *network.Manager { return a.net }
 
 // Planner returns the App's query planner.
 func (a *App) Planner() *query.Planner { return a.planner }

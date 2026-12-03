@@ -1,0 +1,91 @@
+# GipsyX products, not in upstream gpm-specs.
+#
+# JPL publishes one set of files per day and solution. Each file type is a
+# product of its own, so a dependency names the ones it needs and a result can
+# be asked for one by name. They share one format, JPL_GNSS_PRODUCTS, and
+# differ only in the file type it pins (GNSSEXT).
+name: gipsyx
+
+products:
+
+  JPL_GNSS_META:
+    description: >
+      JPL native GipsyX meta file: run metadata for the day's solution.
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: meta
+
+  JPL_GNSS_EO:
+    description: >
+      JPL native GipsyX eo file: Earth orientation parameters.
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: eo
+
+  JPL_GNSS_PCM:
+    description: >
+      JPL native GipsyX pcm file: satellite antenna phase-center offsets.
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: pcm
+
+  JPL_GNSS_POS:
+    description: >
+      JPL native GipsyX pos file: satellite positions (orbits).
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: pos
+
+  JPL_GNSS_TDP:
+    description: >
+      JPL native GipsyX tdp file: time-dependent parameters (satellite clocks).
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: tdp
+
+  JPL_GNSS_WLPB:
+    description: >
+      JPL native GipsyX wlpb file: wide-lane phase biases.
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: default
+        constraints:
+          GNSSEXT: wlpb
+
+  JPL_GNSS_DONE:
+    description: >
+      Marker file published by JPL once a day's Rapid GipsyX products are complete.
+
+    formats:
+
+      - format: JPL_GNSS_PRODUCTS
+        version: "1"
+        variant: done
