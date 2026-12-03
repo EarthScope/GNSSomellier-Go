@@ -29,7 +29,7 @@ import (
 )
 
 func main() {
-	cache := flag.String("cache", "/Volumes/DunbarSSD/Project/SeafloorGeodesy/GNSSOM", "local cache root")
+	cache := flag.String("cache", "/data/gnss", "local cache root")
 	date := flag.String("date", "2025-01-15", "UTC date, YYYY-MM-DD")
 	name := flag.String("dependency", "gipsyx-final", "built-in dependency: gipsyx-final or gipsyx-rapid")
 	timeout := flag.Duration("timeout", 10*time.Minute, "give up after this long")
