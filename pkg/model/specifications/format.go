@@ -13,31 +13,45 @@ import (
 // FormatVariant is a leaf format binding: an ordered parameter list plus a
 // filename template.
 type FormatVariant struct {
-	Format     Str        `yaml:"name"`
-	Version    Str        `yaml:"version"`
-	Variant    Str        `yaml:"variant"`
+	// Format is the name of the format the variant belongs to, such as
+	// "PRODUCT". YAML key: name.
+	Format Str `yaml:"name"`
+	// Version is the format version the variant belongs to, such as "1".
+	Version Str `yaml:"version"`
+	// Variant is the variant's own name, such as "default".
+	Variant Str `yaml:"variant"`
+	// Parameters are the fields the filename uses, each optionally overriding
+	// the field's declared pattern.
 	Parameters []FieldRef `yaml:"parameters"`
-	Filename   Str        `yaml:"filename"`
+	// Filename is the filename template, such as
+	// "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*".
+	Filename Str `yaml:"filename"`
 	// Pos is where the variant's key sits in its file.
 	Pos Pos `yaml:"-"`
 }
 
 // FormatVersion groups variants under one format version.
 type FormatVersion struct {
-	Name     Str                      `yaml:"name"`
+	// Name is the version, such as "1".
+	Name Str `yaml:"name"`
+	// Variants are the version's filename shapes, by variant name.
 	Variants map[string]FormatVariant `yaml:"variants"`
 }
 
 // Format is a top-level format entry (RINEX, PRODUCT, TABLE, ...).
 type Format struct {
-	Name     Str                      `yaml:"name"`
+	// Name is the format's name, such as "PRODUCT" or "RINEX".
+	Name Str `yaml:"name"`
+	// Versions are the format's versions, by version name.
 	Versions map[string]FormatVersion `yaml:"versions"`
 }
 
 // FormatSpec is a whole format spec file.
 type FormatSpec struct {
+	// Formats are the file's formats, by name.
 	Formats map[string]Format
-	Source  string
+	// Source is the file the spec was read from.
+	Source string
 }
 
 // LoadFormats reads one format spec file.

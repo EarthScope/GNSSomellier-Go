@@ -1,0 +1,12 @@
+# A dependency is a named list of products that are needed together.
+# This one asks for the IGS combined final orbit and clock.
+name: my-products
+description: IGS combined final orbit and clock for one day.
+package: EXAMPLE
+task: EXAMPLE
+
+dependencies:
+  - spec: ORBIT
+    constraints: {analysiscenter: IGS, prodquality: FINAL}
+  - spec: CLOCK
+    constraints: {analysiscenter: IGS, prodquality: FINAL}

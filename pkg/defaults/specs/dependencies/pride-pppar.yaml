@@ -1,0 +1,77 @@
+# PRIDE-PPPAR, any solution: the best products available for the day.
+#
+# After pride_pppar.yaml in the Python pride-ppp package. Families are tried
+# by timeliness first, then by analysis center. The precise products must come
+# from one family (the same AAA, TTT and PPP), though each may come from a
+# different mirror.
+name: pride-pppar
+description: >
+  PRIDE-PPPAR kinematic PPP-AR processing with the best products available:
+  final, else real-time, else rapid, else ultra-rapid.
+package: PRIDE
+task: PPP
+
+preferences:
+  - parameter: CCC
+    sorting: [WRD, IGS, IGN, DLR]
+    description: >
+      For broadcast navigation, prefer BKG's rolling WRD file, then the daily
+      sources.
+  - parameter: TTT
+    sorting: [FIN, RTS, RAP, ULT]
+    description: >
+      Prefer final solutions, then real-time, then rapid and ultra-rapid.
+  - parameter: AAA
+    sorting: [WUM, COD, GFZ, ESA]
+    description: Prefer Wuhan, then CODE, GFZ, ESA.
+
+bundles:
+  - name: precise-products
+    members: [ORBIT, CLOCK, ERP, BIA, ATTOBX]
+    coherence: [AAA, TTT, PPP]
+
+dependencies:
+  - spec: ORBIT
+    required: true
+    description: Precise satellite orbits (SP3)
+
+  - spec: CLOCK
+    required: true
+    description: Precise satellite clocks (CLK)
+
+  - spec: ERP
+    required: true
+    description: Earth rotation parameters
+
+  - spec: BIA
+    required: true
+    description: Observable-specific signal biases
+
+  - spec: ATTOBX
+    required: false
+    description: Satellite attitude quaternions (OBX)
+
+  - spec: ATTATX
+    required: true
+    description: Antenna phase center corrections (ANTEX)
+
+  - spec: RNX3_BRDC
+    required: false
+    description: Broadcast navigation RINEX 3
+
+  - spec: LEAP_SEC
+    required: true
+    description: Leap second table
+
+  - spec: SAT_PARAMS
+    required: true
+    description: Satellite metadata parameters table
+
+# Not listed, though the Python pride-ppp package lists them:
+#
+#   - OROGRAPHY_1X1 and OROGRAPHY (VMF terrain grids). The cache layout has no
+#     home for the first and no center offers the second; see the TODO notes
+#     in centers/vmf_config.yaml and cache/cache_config.yaml.
+#   - FILE_NAME_TABLE, OCEAN_TIDE_FES2004, OCEAN_LOAD_GREEN, GPT3_GRID and
+#     OCEAN_LOAD_PROGRAM, static tables that ship with a PRIDE-PPPAR
+#     installation and are not products in this catalog.

@@ -12,7 +12,9 @@ import (
 // Diagnostic is a compiler fault tied to the place in a spec file that caused
 // it. It renders as "<pos>: <msg>".
 type Diagnostic struct {
+	// Pos is where in the spec files the problem is.
 	Pos specifications.Pos
+	// Msg says what is wrong.
 	Msg string
 }
 

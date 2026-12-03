@@ -43,10 +43,14 @@ import (
 
 // Entry is one item in a directory listing.
 type Entry struct {
+	// Name is the entry's name, without its directory.
 	Name string
 	// Size is the size in bytes, or -1 when the server does not report one.
-	Size    int64
-	IsDir   bool
+	Size int64
+	// IsDir reports that the entry is a directory.
+	IsDir bool
+	// ModTime is when the entry was last changed, or the zero time when the
+	// server does not say.
 	ModTime time.Time
 }
 

@@ -191,7 +191,8 @@ type ServerStats struct {
 	Retries, Stalls int64
 	// Wait is the total time operations spent queued for the server's limit.
 	// A large value means the limit is the bottleneck.
-	Wait  time.Duration
+	Wait time.Duration
+	// Bytes is how many bytes were transferred from the server.
 	Bytes int64
 	// Down reports the server is being skipped.
 	Down bool

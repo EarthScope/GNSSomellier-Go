@@ -9,13 +9,18 @@ import (
 // Sources is every decoded spec to compile, each kind in declaration order:
 // the order files were added.
 type Sources struct {
+	// Parameters holds the parameter specs: the fields filenames are made of.
 	Parameters []*specifications.ParameterSpec
 	// Names holds the query-names specs: readable names for parameters.
-	Names    []*specifications.QuerySpec
-	Formats  []*specifications.FormatSpec
+	Names []*specifications.QuerySpec
+	// Formats holds the format specs: the filename shapes.
+	Formats []*specifications.FormatSpec
+	// Products holds the product specs: which formats each product comes in.
 	Products []*specifications.ProductSpec
-	Centers  []*specifications.CenterSpec
-	Layouts  []*specifications.CacheSpec
+	// Centers holds the center specs: who serves which product, and where.
+	Centers []*specifications.CenterSpec
+	// Layouts holds the cache layouts: where products are stored locally.
+	Layouts []*specifications.CacheSpec
 	// Files names every file the Add methods decoded, as label/name, in the
 	// order they were added. Compile does not read it.
 	Files []string

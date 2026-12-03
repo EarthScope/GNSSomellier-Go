@@ -11,17 +11,28 @@ import (
 
 // Preference is one slot in a ranking cascade.
 type Preference struct {
-	Parameter string  `yaml:"parameter"`
-	Sorting   StrList `yaml:"sorting"`
-	Desc      string  `yaml:"description"`
+	// Parameter is the field to rank by, by its code or readable name: "TTT"
+	// or "prodquality".
+	Parameter string `yaml:"parameter"`
+	// Sorting lists the field's values from most to least preferred. A value
+	// not listed ranks last.
+	Sorting StrList `yaml:"sorting"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
 }
 
 // Requirement is one required or optional product in a Dependency.
 type Requirement struct {
-	Product     Str            `yaml:"spec"`
-	Required    *bool          `yaml:"required"`
-	Desc        string         `yaml:"description"`
-	Constraints map[string]Str `yaml:"constraints"`
+	// Product is the product needed, by name, such as "ORBIT". YAML key: spec.
+	Product Str `yaml:"spec"`
+	// Required is false for a product the task can do without. Nil, the key
+	// being absent, means required; see IsRequired.
+	Required *bool `yaml:"required"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Constraints limits a field to one value or to any of several:
+	// `TTT: FIN` or `TTT: [RTS, ULT]`.
+	Constraints map[string]StrList `yaml:"constraints"`
 }
 
 // IsRequired defaults to true when the key is absent.
@@ -30,6 +41,7 @@ func (d Requirement) IsRequired() bool { return d.Required == nil || *d.Required
 // Bundle names requirements that must come from one family: files that agree
 // on every Coherence field. Python: DependencyBundle.
 type Bundle struct {
+	// Name identifies the bundle in results and messages.
 	Name string `yaml:"name"`
 	// Members are product names; every requirement on one of them belongs to
 	// the bundle.
@@ -46,15 +58,46 @@ var DefaultCoherence = []string{"AAA", "TTT", "PPP"}
 // Dependency is a named list of the products a processing task needs
 // together, with the order of preference to choose between sources. It is one
 // YAML file under dependencies/.
+//
+// Example file:
+//
+//	name: my-products
+//	description: IGS final orbit and clock for one day.
+//	package: EXAMPLE
+//	task: EXAMPLE
+//
+//	preferences:
+//	  - parameter: TTT          # rank by solution type
+//	    sorting: [FIN, RAP]     # final first, then rapid
+//
+//	bundles:                    # optional: products that must match
+//	  - name: precise
+//	    members: [ORBIT, CLOCK]
+//	    coherence: [AAA, TTT, PPP]
+//
+//	dependencies:
+//	  - spec: ORBIT
+//	    constraints: {AAA: IGS}       # one value, or a list: {TTT: [RTS, ULT]}
+//	  - spec: CLOCK
+//	    required: false               # the task can do without it
 type Dependency struct {
-	Name         string        `yaml:"name"`
-	Desc         string        `yaml:"description"`
-	Package      string        `yaml:"package"`
-	Task         string        `yaml:"task"`
-	Preferences  []Preference  `yaml:"preferences"`
-	Bundles      []Bundle      `yaml:"bundles"`
+	// Name is what the dependency is added and resolved under, such as
+	// "gipsyx-final".
+	Name string `yaml:"name"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Package names the software the products are for, such as "PRIDE".
+	Package string `yaml:"package"`
+	// Task names what that software does with them, such as "PPP".
+	Task string `yaml:"task"`
+	// Preferences rank the sources of each product, the first one first.
+	Preferences []Preference `yaml:"preferences"`
+	// Bundles group requirements that must come from one family.
+	Bundles []Bundle `yaml:"bundles"`
+	// Requirements are the products needed. YAML key: dependencies.
 	Requirements []Requirement `yaml:"dependencies"`
-	Source       string        `yaml:"-"`
+	// Source is the file the dependency was read from.
+	Source string `yaml:"-"`
 	// Pos is the file's position; a dependency is a whole file, so Line is 1.
 	Pos Pos `yaml:"-"`
 	// Raw is the file's bytes exactly as read.

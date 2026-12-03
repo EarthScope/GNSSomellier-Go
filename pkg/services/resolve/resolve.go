@@ -2,9 +2,11 @@
 // product the dependency names and brings the missing ones into local storage.
 //
 // A dependency is a YAML file, read with specifications.LoadDependency
-// and used as it is. Nothing compiles it: a product or field it names that
-// the catalog does not have is reported against that requirement when it is
-// resolved.
+// and used as it is. Nothing compiles it. Each Resolve or ResolveRange binds
+// it to the catalog once, naming its preferences, constraints and coherence
+// fields as the catalog does, whatever number of dates it covers. A product
+// or field the catalog does not have is reported against the requirement
+// that names it.
 //
 // Resolving is idempotent, and that is the whole of its "is it already done?"
 // logic. Each requirement is looked for in local storage first, so a dependency that
@@ -26,6 +28,26 @@
 // The package coordinates nothing between processes. Two processes resolving
 // the same date may both download a file; each download is staged and renamed
 // into place, so neither sees a partial file.
+//
+// Example. Make a dependency complete for a day and read where its files are.
+// A Resolver comes ready-made from app.App.Resolver:
+//
+//	dep, err := specifications.LoadDependency("gipsyx-final.yaml")
+//	if err != nil {
+//		return err
+//	}
+//	day := time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC)
+//	res, err := resolver.Resolve(ctx, dep, day, resolve.Options{Dir: "/data/gnss"})
+//	for _, it := range res.Items {
+//		fmt.Println(it.Status, it.Requirement.Product, it.Path)
+//	}
+//	if err != nil {
+//		return err // a required product is missing; res says which
+//	}
+//	path, ok := res.Path("JPL_GNSS_POS")
+//
+// Options{LocalOnly: true} asks no server, and Options{DryRun: true} downloads
+// nothing.
 package resolve
 
 import (
@@ -33,8 +55,8 @@ import (
 	"errors"
 	"fmt"
 	"maps"
-	"path/filepath"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
@@ -82,21 +104,57 @@ const (
 type Item struct {
 	// Requirement is the dependency's declaration this item answers.
 	Requirement specifications.Requirement
-	Status      Status
+	// Status says how the requirement was satisfied, or why it was not.
+	Status Status
+	// Found is the file taken for the requirement. It is nil when no file
+	// was taken: Missing, Unreachable, or Failed before one was found.
+	Found *search.Result
+	// Fetch is what downloading Found did, when it was downloaded: whether a
+	// copy was already there, was transferred, or replaced a corrupt one,
+	// and whether it was expanded. It is nil for a file used where it was
+	// found, and for a dry run.
+	Fetch *fetch.Outcome
 	// Path is the file in local storage, set when Status is Local or
 	// Fetched.
 	Path string
-	// URI is where the file was found: its local path, or its location on a
-	// server.
-	URI string
-	// Source is the center it was found at, or query.LocalSource.
-	Source string
-	// Values holds the file's field values, such as AAA and TTT.
-	Values map[string]string
-	// Bytes is how many bytes were downloaded; zero unless Status is Fetched.
-	Bytes int64
 	// Err explains a Missing, Unreachable or Failed item.
 	Err error
+}
+
+// URI is where the file was found: its path in local storage, or its
+// location on a server. It is "" when no file was found.
+func (it Item) URI() string {
+	switch {
+	case it.Found == nil:
+		return ""
+	case it.Found.Local():
+		return it.Found.LocalPath()
+	}
+	return it.Found.URI()
+}
+
+// Source is the center the file was found at, or query.LocalSource.
+func (it Item) Source() string {
+	if it.Found == nil {
+		return ""
+	}
+	return it.Found.Source
+}
+
+// Values holds the file's field values, such as AAA and TTT.
+func (it Item) Values() map[string]string {
+	if it.Found == nil {
+		return nil
+	}
+	return it.Found.Values
+}
+
+// Bytes is how many bytes were downloaded for the item.
+func (it Item) Bytes() int64 {
+	if it.Fetch == nil {
+		return 0
+	}
+	return it.Fetch.Bytes
 }
 
 // OK reports whether the requirement is satisfied.
@@ -106,10 +164,31 @@ func (it Item) OK() bool {
 
 // Result is the outcome of resolving one dependency for one date.
 type Result struct {
+	// Dependency is the name of the dependency that was resolved.
 	Dependency string
-	Date       time.Time
+	// Date is the day it was resolved for.
+	Date time.Time
 	// Items has one entry per requirement, in the dependency's order.
 	Items []Item
+	// Bundles has one entry per bundle, in the dependency's order.
+	Bundles []Bundle
+}
+
+// Bundle is what one of a dependency's bundles resolved to.
+type Bundle struct {
+	// Name is the bundle's name in the dependency.
+	Name string
+	// Products are the bundle's members, in the dependency's order.
+	Products []string
+	// Family is the family every member was taken from. It is zero when no
+	// family could be had whole.
+	Family Family
+	// Closest is, when Family is zero, the best-ranked family any member was
+	// found in, and Lacks the required products it was not found with. Both
+	// are zero when nothing was found, or when the bundle failed before
+	// searching.
+	Closest Family
+	Lacks   []string
 }
 
 // Complete reports whether every requirement that is not optional is satisfied.
@@ -164,7 +243,7 @@ func describe(d specifications.Requirement) string {
 		if i > 0 {
 			s += " "
 		}
-		s += k + "=" + string(d.Constraints[k])
+		s += k + "=" + strings.Join(d.Constraints[k], ",")
 	}
 	return s + ")"
 }
@@ -207,51 +286,71 @@ func New(cat *catalog.Catalog, planner *query.Planner, finder *search.Finder, fe
 // then Result.Err, or ctx's cause when ctx ended. The Result is returned
 // either way.
 func (r *Resolver) Resolve(ctx context.Context, dep *specifications.Dependency, date time.Time, o Options) (Result, error) {
-	reqs := dep.Requirements
-	res := Result{Dependency: dep.Name, Date: date, Items: make([]Item, len(reqs))}
+	b, err := r.bind(dep)
+	if err != nil {
+		return Result{Dependency: dep.Name, Date: date}, err
+	}
+	return r.resolve(ctx, b, date, o)
+}
+
+// rangeInFlight is how many dates of a range are resolved at once. Each date
+// already resolves its requirements concurrently, and the servers' limits
+// bound what reaches them, so this only keeps a long range from planning
+// every date up front.
+const rangeInFlight = 4
+
+// ResolveRange resolves dep for each of dates and returns one Result per
+// date, in order. The dependency is bound to the catalog once for all of
+// them. The error joins the dates that are not complete; the Results are
+// returned either way.
+func (r *Resolver) ResolveRange(ctx context.Context, dep *specifications.Dependency, dates []time.Time, o Options) ([]Result, error) {
+	b, err := r.bind(dep)
+	if err != nil {
+		return nil, err
+	}
+	results := make([]Result, len(dates))
+	errs := make([]error, len(dates))
+	var g errgroup.Group
+	g.SetLimit(rangeInFlight)
+	for i, date := range dates {
+		g.Go(func() error {
+			results[i], errs[i] = r.resolve(ctx, b, date, o)
+			return nil
+		})
+	}
+	_ = g.Wait()
+	if ctx.Err() != nil {
+		return results, context.Cause(ctx)
+	}
+	return results, errors.Join(errs...)
+}
+
+// resolve makes a bound dependency complete for one date.
+func (r *Resolver) resolve(ctx context.Context, b *binding, date time.Time, o Options) (Result, error) {
+	reqs := b.reqs
+	res := Result{Dependency: b.dep.Name, Date: date, Items: make([]Item, len(reqs)), Bundles: make([]Bundle, len(b.bundles))}
 	if o.Dir == "" && !o.DryRun {
 		return res, fmt.Errorf("resolve: no local directory: set Options.Dir")
 	}
 
-	var prefs []search.Preference
-	for _, p := range dep.Preferences {
-		field, order, err := r.cat.Parameters().Resolve(p.Parameter, p.Sorting...)
-		if err != nil {
-			return res, fmt.Errorf("%s: preference: %w", dep.Name, err)
-		}
-		prefs = append(prefs, search.Preference{Field: field, Order: order})
-	}
-
-	members, err := bundleMembers(dep)
-	if err != nil {
-		return res, err
-	}
-	bundled := map[int]bool{}
-	for _, idx := range members {
-		for _, i := range idx {
-			bundled[i] = true
-		}
-	}
-
 	var g errgroup.Group
-	for i := range reqs {
-		if bundled[i] {
-			continue
-		}
+	for _, i := range b.unbundled {
 		g.Go(func() error {
-			res.Items[i] = r.resolveRequirement(ctx, reqs[i], prefs, date, o)
+			res.Items[i] = r.resolveRequirement(ctx, reqs[i], b.prefs, date, o)
 			return nil
 		})
 	}
-	for b, idx := range members {
+	for k, bb := range b.bundles {
 		g.Go(func() error {
-			in := make([]specifications.Requirement, len(idx))
-			for j, i := range idx {
+			in := make([]bound, len(bb.members))
+			for j, i := range bb.members {
 				in[j] = reqs[i]
 			}
-			for j, it := range r.resolveBundle(ctx, dep.Bundles[b], in, prefs, date, o) {
-				res.Items[idx[j]] = it
+			items, bundle := r.resolveBundle(ctx, bb, in, b.prefs, date, o)
+			for j, it := range items {
+				res.Items[bb.members[j]] = it
 			}
+			res.Bundles[k] = bundle
 			return nil
 		})
 	}
@@ -263,18 +362,17 @@ func (r *Resolver) Resolve(ctx context.Context, dep *specifications.Dependency, 
 }
 
 // resolveRequirement finds, and unless told otherwise fetches, one requirement.
-func (r *Resolver) resolveRequirement(ctx context.Context, req specifications.Requirement, prefs []search.Preference, date time.Time, o Options) Item {
+func (r *Resolver) resolveRequirement(ctx context.Context, br bound, prefs []search.Preference, date time.Time, o Options) Item {
+	req := br.req
 	item := Item{Requirement: req}
 	fail := func(err error) Item {
 		item.Status, item.Err = Failed, err
 		return item
 	}
-
-	where, err := r.constraints(req.Constraints)
-	if err != nil {
-		return fail(err)
+	if br.err != nil {
+		return fail(br.err)
 	}
-	base := query.Query{Product: string(req.Product), Date: date, Where: where}
+	base := br.query(date)
 	// Local storage first: no server is asked for anything already there.
 	if o.Dir != "" {
 		local, err := r.planner.PlanLocal(base, o.Dir)
@@ -324,24 +422,22 @@ func (r *Resolver) resolveRequirement(ctx context.Context, req specifications.Re
 // local storage is used where it is, and one on a server is downloaded unless
 // this is a dry run.
 func (r *Resolver) take(ctx context.Context, req specifications.Requirement, found search.Result, o Options) Item {
-	item := Item{Requirement: req, Source: found.Source, Values: found.Values}
+	item := Item{Requirement: req, Found: &found}
 	if found.Local() {
-		item.Status = Local
-		item.Path = filepath.Join(found.Server.Base, filepath.FromSlash(found.Path()))
-		item.URI = item.Path
+		item.Status, item.Path = Local, found.LocalPath()
 		return item
 	}
-	item.URI = found.URI()
 	if o.DryRun {
 		item.Status = Remote
 		return item
 	}
 	out := r.fetcher.One(ctx, found, o.Dir)
+	item.Fetch = &out
 	if !out.OK() {
 		item.Status, item.Err = Failed, out.Err
 		return item
 	}
-	item.Status, item.Path, item.Bytes = Fetched, out.Path, out.Bytes
+	item.Status, item.Path = Fetched, out.Path
 	return item
 }
 
@@ -393,24 +489,4 @@ func (r *Resolver) references(product, field string) bool {
 		}
 	}
 	return false
-}
-
-// constraints turns a requirement's single-valued constraints into a query's
-// filters, naming each as the catalog does (so `prodquality: FINAL` and
-// `TTT: FIN` are the same constraint). A constraint the catalog cannot name
-// is an error: the planner would ignore it, and the requirement would then
-// match files its author meant to exclude.
-func (r *Resolver) constraints(c map[string]specifications.Str) (map[string][]string, error) {
-	if len(c) == 0 {
-		return nil, nil
-	}
-	out := make(map[string][]string, len(c))
-	for k, v := range c {
-		field, codes, err := r.cat.Parameters().Resolve(k, string(v))
-		if err != nil {
-			return nil, fmt.Errorf("constraint: %w", err)
-		}
-		out[field] = codes
-	}
-	return out, nil
 }

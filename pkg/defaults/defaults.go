@@ -6,8 +6,9 @@
 //	res, err := a.Dependency("gipsyx-final").On(day).Resolve(ctx, resolve.Options{})
 //
 // The built-in specifications are the vendored gpm-specs plus the JPL native
-// GipsyX products, and the built-in dependencies are the GipsyX ones
-// (gipsyx-final, gipsyx-rapid).
+// GipsyX products. The built-in dependencies are the GipsyX ones
+// (gipsyx-final, gipsyx-rapid) and the PRIDE-PPPAR ones (pride-pppar-final,
+// pride-pppar, pride-pppar-realtime).
 //
 // It sits above pkg/app and may use everything beneath it. The packages below
 // take what they need as arguments and know nothing of the built-in
@@ -70,9 +71,8 @@ func App(o app.Options) (*app.App, error) {
 	return a, nil
 }
 
-// Dependencies returns the built-in dependencies, sorted by file name:
-// gipsyx-final and gipsyx-rapid, the JPL native products a GipsyX run needs
-// for one day. Each call returns fresh values.
+// Dependencies returns the built-in dependencies, sorted by file name: every
+// file in the embedded dependencies/ folder. Each call returns fresh values.
 func Dependencies() ([]*specifications.Dependency, error) {
 	names, err := fs.Glob(specs.FS, "dependencies/*.yaml")
 	if err != nil {

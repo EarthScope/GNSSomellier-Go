@@ -14,7 +14,8 @@ type QueryName struct {
 	Name string `yaml:"-"`
 	// Field is the parameter the name stands for, such as "TTT".
 	Field string `yaml:"field"`
-	Desc  string `yaml:"description"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
 	// Values gives readable names to some of the parameter's values: FINAL
 	// for FIN.
 	Values map[string]Str `yaml:"values"`
@@ -24,7 +25,9 @@ type QueryName struct {
 
 // QuerySpec is a whole query-names file.
 type QuerySpec struct {
-	Names  []QueryName
+	// Names are the file's readable names, sorted.
+	Names []QueryName
+	// Source is the file the spec was read from.
 	Source string
 }
 

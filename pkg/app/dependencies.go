@@ -10,7 +10,6 @@ import (
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/services/resolve"
-	"golang.org/x/sync/errgroup"
 )
 
 // AddDependency adds a dependency to the App: a named list of the products
@@ -112,35 +111,16 @@ func (d Resolution) Resolve(ctx context.Context, o resolve.Options) (resolve.Res
 	return d.app.resolver.Resolve(ctx, dep, dates[0], d.options(o))
 }
 
-// rangeInFlight is how many dates of a range are resolved at once. Each date
-// already resolves its dependencies concurrently, and the servers' limits
-// bound what reaches them, so this only keeps a long range from planning
-// every date up front.
-const rangeInFlight = 4
-
 // ResolveRange makes the dependency complete for every date given with OnRange (or
-// On), and returns one Result per date, in date order. The error joins the
-// dates that are not complete; the Results are returned either way.
+// On), and returns one Result per date, in date order. The dependency is
+// bound to the catalog once for the whole range. The error joins the dates
+// that are not complete; the Results are returned either way.
 func (d Resolution) ResolveRange(ctx context.Context, o resolve.Options) ([]resolve.Result, error) {
 	dep, dates, err := d.prepare()
 	if err != nil {
 		return nil, err
 	}
-	results := make([]resolve.Result, len(dates))
-	errs := make([]error, len(dates))
-	var g errgroup.Group
-	g.SetLimit(rangeInFlight)
-	for i, date := range dates {
-		g.Go(func() error {
-			results[i], errs[i] = d.app.resolver.Resolve(ctx, dep, date, d.options(o))
-			return nil
-		})
-	}
-	_ = g.Wait()
-	if ctx.Err() != nil {
-		return results, context.Cause(ctx)
-	}
-	return results, errors.Join(errs...)
+	return d.app.resolver.ResolveRange(ctx, dep, dates, d.options(o))
 }
 
 // options fills in the App's local cache directory when the caller named

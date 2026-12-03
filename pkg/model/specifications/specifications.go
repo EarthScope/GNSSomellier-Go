@@ -8,6 +8,14 @@
 // The YAML files themselves are unchanged from the Python packages. They are a
 // vendored copy of gpm-specs (see the specs package), read through an fs.FS so
 // the same loaders serve the embedded copy and an override directory.
+//
+// Example. Load one center's spec and one dependency:
+//
+//	center, err := specifications.LoadCenter(os.DirFS("specs"), "centers/cddis_config.yaml")
+//	// center.ID == "CDDIS", center.Products[0].ProductID == "ORBIT"
+//
+//	dep, err := specifications.LoadDependency("gipsyx-final.yaml")
+//	// dep.Name == "gipsyx-final", dep.Requirements[0].Product == "JPL_GNSS_META"
 package specifications
 
 import (

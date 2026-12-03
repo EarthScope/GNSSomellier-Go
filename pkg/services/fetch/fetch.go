@@ -12,6 +12,10 @@
 //     unlinks the source, so a crash mid-decompress can leave neither a valid
 //     archive nor a valid product.
 //
+// Where a file goes is the layouts' answer (catalog.Home), and whether a file
+// already there may be used, and how a new one is put in place, is
+// provenance's. Fetch decides what to download and how much to stage at once.
+//
 // Concurrency is bounded by the resource that is actually scarce here: staging
 // disk. Each transfer reserves its expected size from a weighted semaphore
 // before it starts, so on Fargate's fixed ephemeral storage no combination of
@@ -19,22 +23,28 @@
 // transport's job. Concurrent requests for the same destination file are
 // collapsed into one transfer, and a file fetched once is not fetched again for
 // the life of the Fetcher.
+//
+// Example. Download the best file a search found:
+//
+//	fetcher := fetch.New(net, cat.Layouts(), 0) // 0: the default staging limit
+//	out := fetcher.One(ctx, report.Results[0], "/data/gnss")
+//	if !out.OK() {
+//		return out.Err
+//	}
+//	fmt.Println(out.Status, out.Path) // downloaded /data/gnss/2025/015/products/...
 package fetch
 
 import (
-	"compress/gzip"
 	"context"
 	"errors"
 	"fmt"
-	"io"
-	"os"
 	"path/filepath"
-	"strings"
 	"sync"
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/network"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/provenance"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/template"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/services/search"
 	"golang.org/x/sync/errgroup"
 	"golang.org/x/sync/semaphore"
@@ -58,7 +68,10 @@ const (
 
 // Outcome reports the result of one fetch.
 type Outcome struct {
+	// Result is the file that was asked for.
 	Result search.Result
+	// Status says what the fetch did: Downloaded, Cached, Evicted, Skipped or
+	// Failed.
 	Status Status
 	// Path is the file in the local directory, set unless Status is Failed or
 	// Skipped.
@@ -97,8 +110,8 @@ type Fetcher struct {
 	busy sync.Map
 }
 
-// New returns a Fetcher that downloads through net into ws, staging at most
-// stagingBytes at once. Zero selects DefaultStagingBytes.
+// New returns a Fetcher that downloads through net, into the directories
+// layouts give each product, staging at most stagingBytes at once. Zero selects DefaultStagingBytes.
 func New(net *network.Manager, layouts catalog.Layouts, stagingBytes int64) *Fetcher {
 	if stagingBytes <= 0 {
 		stagingBytes = DefaultStagingBytes
@@ -147,20 +160,20 @@ func (f *Fetcher) One(ctx context.Context, r search.Result, dir string) Outcome 
 	}
 	// A file found in dir itself is already where it belongs.
 	if r.Local() && r.Server.Base == dir {
-		return Outcome{Result: r, Status: Cached, Path: filepath.Join(dir, filepath.FromSlash(r.Path()))}
+		return Outcome{Result: r, Status: Cached, Path: r.LocalPath()}
 	}
 	home, ok := f.layouts.Home(r.Product)
 	if !ok {
 		return Outcome{Result: r, Status: Failed, Err: fmt.Errorf("fetch: no layout stores %s locally", r.Product)}
 	}
-	sub, _ := home.Directory.Render(r.Target.Values)
-	dest := filepath.Join(dir, sub, r.Filename)
+	sub := filepath.Join(dir, filepath.FromSlash(home.Dir(template.Values(r.Values))))
+	dest := filepath.Join(sub, r.Filename)
 	unlock, err := f.lock(ctx, dest)
 	if err != nil {
 		return Outcome{Result: r, Status: Failed, Err: err}
 	}
 	defer unlock()
-	return f.fetch(ctx, r, dest, home.KeepCompressed)
+	return f.fetch(ctx, r, dest, filepath.Join(sub, home.Stored(r.Filename)))
 }
 
 // lock waits for the destination file to be free and returns the func that
@@ -176,52 +189,49 @@ func (f *Fetcher) lock(ctx context.Context, dest string) (unlock func(), err err
 	}
 }
 
-// fetch performs one fetch into dest.
-func (f *Fetcher) fetch(ctx context.Context, r search.Result, dest string, keep bool) Outcome {
-	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
-		return Outcome{Result: r, Status: Failed, Err: err}
-	}
+// fetch downloads r to dest, unless a usable copy is already there. stored is
+// the file the layout keeps: dest itself, or dest expanded when dest is a
+// .gz the layout does not keep compressed.
+func (f *Fetcher) fetch(ctx context.Context, r search.Result, dest, stored string) Outcome {
+	expand := stored != dest
+	rec := provenance.Record{Product: r.Product, URL: r.URI()}
 
-	// keep: a collection that keeps products compressed stores the archive
-	// itself, so an expanded copy beside it neither satisfies the request nor
-	// is touched.
-
-	// A .gz source that has already been expanded is the file we want; the
-	// archive itself is not kept.
-	if plain, isGz := strings.CutSuffix(dest, ".gz"); isGz && !keep {
-		if v, err := provenance.Verify(plain); err == nil && v.Usable() && v != provenance.Missing {
-			return Outcome{Result: r, Status: Cached, Path: plain, Decompressed: true}
+	// A .gz already expanded is the file wanted. Its checksum, if the center
+	// declares one, describes the archive, so only its sidecar is checked.
+	status := Downloaded
+	if expand {
+		switch st, _ := provenance.Check(stored, ""); st {
+		case provenance.Kept:
+			return Outcome{Result: r, Status: Cached, Path: stored, Decompressed: true}
+		case provenance.Evicted:
+			status = Evicted
 		}
 	}
-
-	// An already-present copy is used when it verifies, and evicted when it
-	// does not. A center-declared checksum is authoritative over the sidecar,
-	// since it describes the file as served.
-	status := Downloaded
-	switch v, err := provenance.Verify(dest); {
-	case err != nil:
-		// Treat an unreadable sidecar as a reason to re-fetch, not to fail.
-		_ = provenance.RemoveSidecar(dest)
-	case v == provenance.Missing:
-		// Nothing cached; fall through to download.
-	case v.Usable() && f.checksumOK(dest, r.Checksum):
-		return Outcome{Result: r, Status: Cached, Path: dest}
-	default:
-		_ = os.Remove(dest)
-		_ = provenance.RemoveSidecar(dest)
+	// A copy already at dest is used when nothing contradicts it, and
+	// evicted when something does. A file that cannot be checked is fetched
+	// again.
+	switch st, _ := provenance.Check(dest, r.Checksum); st {
+	case provenance.Kept:
+		if !expand {
+			return Outcome{Result: r, Status: Cached, Path: dest}
+		}
+		// A kept archive the layout wants expanded: expand it now.
+		if err := provenance.Expand(dest, stored, rec); err != nil {
+			return Outcome{Result: r, Status: Cached, Path: dest, Err: err}
+		}
+		return Outcome{Result: r, Status: Cached, Path: stored, Decompressed: true}
+	case provenance.Evicted:
 		status = Evicted
 	}
-
-	srv, remote, uri := r.Server, r.Path(), r.URI()
 
 	// A zero-byte remote file is a partial upload at the center. Downloading it
 	// would cache an empty product that later runs treat as satisfied.
 	var want int64 = -1
-	if info, err := f.net.Stat(ctx, srv, remote); err == nil {
+	if info, err := f.net.Stat(ctx, r.Server, r.Path()); err == nil {
 		want = info.Size
 		if want == 0 {
 			return Outcome{Result: r, Status: Skipped,
-				Err: fmt.Errorf("%s: remote file is empty", remote)}
+				Err: fmt.Errorf("%s: remote file is empty", r.Path())}
 		}
 	}
 
@@ -237,151 +247,36 @@ func (f *Fetcher) fetch(ctx context.Context, r search.Result, dest string, keep 
 	}
 	defer f.staging.Release(weight)
 
-	n, err := f.download(ctx, srv, remote, dest, want, r.Checksum)
+	n, err := f.download(ctx, r, dest, want, rec)
 	if err != nil {
 		return Outcome{Result: r, Status: Failed, Err: err}
 	}
-	if _, err := provenance.WriteSidecar(dest, r.Product, uri, ""); err != nil {
-		return Outcome{Result: r, Status: Failed, Path: dest, Bytes: n, Err: err}
-	}
-
-	// Expand gzip products so downstream tools see the payload, matching the
-	// Python behaviour of not retaining the archive.
-	if strings.HasSuffix(dest, ".gz") && !keep {
-		plain, err := f.decompress(dest, r, uri)
-		if err != nil {
+	if expand {
+		if err := provenance.Expand(dest, stored, rec); err != nil {
 			// The verified archive is still on disk and usable; report the
 			// failure without discarding a good download.
 			return Outcome{Result: r, Status: status, Path: dest, Bytes: n, Err: err}
 		}
-		return Outcome{Result: r, Status: status, Path: plain, Bytes: n, Decompressed: true}
+		return Outcome{Result: r, Status: status, Path: stored, Bytes: n, Decompressed: true}
 	}
-
 	return Outcome{Result: r, Status: status, Path: dest, Bytes: n}
 }
 
-// stagingFile is a download destination the transport can rewind for a retry,
-// rather than appending a second attempt to the first one's partial data.
-type stagingFile struct{ *os.File }
-
-func (s stagingFile) Rewind() error {
-	if err := s.Truncate(0); err != nil {
-		return err
-	}
-	_, err := s.Seek(0, io.SeekStart)
-	return err
-}
-
-// checksumOK verifies a cached file against a center-declared checksum. An
-// empty declaration means the center pins nothing and the sidecar governs.
-func (f *Fetcher) checksumOK(path, want string) bool {
-	if want == "" {
-		return true
-	}
-	got, err := provenance.HashFile(path)
-	return err == nil && got == want
-}
-
-// download streams remote into dest via a staging file, verifying size and
-// checksum before publishing.
-func (f *Fetcher) download(ctx context.Context, srv catalog.Server, remote, dest string, want int64, checksum string) (int64, error) {
-	tmp, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".part.*")
+// download transfers r into a file staged beside dest and commits it there,
+// checking the size the server reported (want, or -1) and any checksum the
+// center declares. The transport rewinds the staged file before a retry.
+func (f *Fetcher) download(ctx context.Context, r search.Result, dest string, want int64, rec provenance.Record) (int64, error) {
+	st, err := provenance.Stage(dest)
 	if err != nil {
 		return 0, err
 	}
-	staged := tmp.Name()
-	defer func() {
-		tmp.Close()
-		os.Remove(staged) // no-op after a successful rename
-	}()
-
-	n, err := f.net.Fetch(ctx, srv, remote, stagingFile{tmp})
+	defer st.Discard()
+	if _, err := f.net.Fetch(ctx, r.Server, r.Path(), st); err != nil {
+		return 0, err
+	}
+	n, err := st.Commit(want, r.Checksum, rec)
 	if err != nil {
-		return 0, err
-	}
-	if err := tmp.Sync(); err != nil {
-		return 0, err
-	}
-	if err := tmp.Close(); err != nil {
-		return 0, err
-	}
-
-	if n == 0 {
-		return 0, fmt.Errorf("%s: transfer produced no data", remote)
-	}
-	// A server-reported size that disagrees with what arrived means a truncated
-	// transfer. Staging is what makes this recoverable: the bad bytes are never
-	// visible at the destination path.
-	if want >= 0 && n != want {
-		return 0, fmt.Errorf("%s: got %d bytes, server reported %d", remote, n, want)
-	}
-	if checksum != "" {
-		got, err := provenance.HashFile(staged)
-		if err != nil {
-			return 0, err
-		}
-		if got != checksum {
-			return 0, fmt.Errorf("%s: checksum %s does not match declared %s", remote, got, checksum)
-		}
-	}
-
-	if err := os.Chmod(staged, 0o644); err != nil {
-		return 0, err
-	}
-	if err := os.Rename(staged, dest); err != nil {
-		return 0, err
+		return 0, fmt.Errorf("%s: %w", r.Path(), err)
 	}
 	return n, nil
-}
-
-// decompress expands a gzip file beside itself and removes the archive, staging
-// the output so a partial expansion is never mistaken for the product.
-func (f *Fetcher) decompress(archive string, r search.Result, url string) (string, error) {
-	plain := strings.TrimSuffix(archive, ".gz")
-
-	in, err := os.Open(archive)
-	if err != nil {
-		return "", err
-	}
-	defer in.Close()
-
-	zr, err := gzip.NewReader(in)
-	if err != nil {
-		return "", fmt.Errorf("%s: %w", archive, err)
-	}
-	defer zr.Close()
-
-	tmp, err := os.CreateTemp(filepath.Dir(plain), "."+filepath.Base(plain)+".part.*")
-	if err != nil {
-		return "", err
-	}
-	staged := tmp.Name()
-	defer func() {
-		tmp.Close()
-		os.Remove(staged)
-	}()
-
-	if _, err := io.Copy(tmp, zr); err != nil {
-		return "", fmt.Errorf("%s: %w", archive, err)
-	}
-	if err := tmp.Sync(); err != nil {
-		return "", err
-	}
-	if err := tmp.Close(); err != nil {
-		return "", err
-	}
-	if err := os.Chmod(staged, 0o644); err != nil {
-		return "", err
-	}
-	if err := os.Rename(staged, plain); err != nil {
-		return "", err
-	}
-
-	// Record the expanded file, then drop the archive and its record.
-	if _, err := provenance.WriteSidecar(plain, r.Product, url, ""); err != nil {
-		return plain, err
-	}
-	_ = os.Remove(archive)
-	_ = provenance.RemoveSidecar(archive)
-	return plain, nil
 }

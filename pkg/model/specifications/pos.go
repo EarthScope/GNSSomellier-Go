@@ -10,7 +10,9 @@ import (
 // and the 1-based line of the entry's key (or list item). Line 0 means the
 // position is unknown.
 type Pos struct {
+	// File is the spec file, as it was named when it was loaded.
 	File string
+	// Line is the line in File, starting at 1. Zero means unknown.
 	Line int
 }
 
