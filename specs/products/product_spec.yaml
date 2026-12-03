@@ -88,6 +88,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           LEN: "01D"
           CNT: "ORB"
           FMT: "SP3"
@@ -102,6 +103,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "CLK"
           LEN: "01D"
           CNT: "CLK"
@@ -116,6 +118,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "ERP"
           CNT: "ERP"
         variant: default
@@ -130,6 +133,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "BIA"
           LEN: "01D"
         variant: default
@@ -144,6 +148,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "OBX"
           LEN: "01D"
           CNT: "ATT"
@@ -159,6 +164,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "INX"
           LEN: "01D"
           CNT: "GIM"
@@ -175,6 +181,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "SNX"
           CNT: "SOL"
         variant: default
@@ -190,6 +197,7 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
+          V: "0"
           FMT: "TRO"
           CNT: "TRO"
         variant: default

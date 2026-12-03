@@ -1,0 +1,1 @@
+Dont write tests, write development scripts while we are in a feature branch. We can work tests in when we have worked things out in disposable scripts.

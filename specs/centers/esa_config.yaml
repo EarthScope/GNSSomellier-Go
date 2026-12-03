@@ -11,6 +11,7 @@ servers:
     hostname: "ftp://gssc.esa.int"
     protocol: ftp
     auth_required: false
+    max_connections: 4
     description: ESA GNSS Science Support center
 
 products:

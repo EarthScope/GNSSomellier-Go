@@ -8,6 +8,7 @@ servers:
     hostname: "ftp://igs.ign.fr"
     protocol: ftp
     auth_required: false
+    max_connections: 4
     description: IGN France FTP mirror
 
   - id: igs_http
@@ -15,6 +16,7 @@ servers:
     hostname: "https://files.igs.org"
     protocol: https
     auth_required: false
+    max_connections: 4
     description: IGS HTTP server for ANTEX and station data
 
 products:

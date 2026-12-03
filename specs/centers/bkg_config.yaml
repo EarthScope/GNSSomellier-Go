@@ -14,6 +14,7 @@ servers:
     hostname: "https://igs.bkg.bund.de"
     protocol: https
     auth_required: false
+    max_connections: 4
     description: >
       Full IGS product archive accessible over HTTPS.
       Root path: /root_ftp/IGS/products/{GPSWEEK}/

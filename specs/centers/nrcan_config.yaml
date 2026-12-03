@@ -13,6 +13,7 @@ servers:
     hostname: "ftp://ftp.nrcan.gc.ca"
     protocol: ftp
     auth_required: false
+    max_connections: 4
     description: >
       NRCan anonymous FTP server.
 

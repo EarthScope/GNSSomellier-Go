@@ -8,6 +8,7 @@ servers:
     hostname: "https://vmf.geo.tuwien.ac.at"
     protocol: https
     auth_required: false
+    max_connections: 4
     description: Primary HTTP server for VMF products
 
 products:

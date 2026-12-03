@@ -4,6 +4,12 @@ Status: agreed design, 2026-11-03. Expands the draft in
 [`gnss-proc-harness.md`](gnss-proc-harness.md). Consumer:
 `gnss-ppp-processing` (`/Users/franklyndunbar/Project/USGS_GNSS/gnss-ppp-processing`).
 
+> **Note (2026-11-04).** The library API below that names fetch sets through
+> `FetchSet` is superseded by
+> [`docs/superpowers/specs/2026-11-04-spec-registry-design.md`](../docs/superpowers/specs/2026-11-04-spec-registry-design.md):
+> consumers build a `Catalog` from a `Registry` holding their own spec tree,
+> then call `NewClient` and `Ensure`. The rest of this document stands.
+
 ## Problem
 
 `gnss-ppp-processing` fetches GipsyX orbit and clock products inside each
@@ -38,7 +44,7 @@ v1 covers one engine (GipsyX) and two qualities (Final, Rapid).
 4. **Same scientific result.** On the reference station-days (AC77 2008-03-09
    Final, and AC77 on a Rapid day within the 30 days before the test runs),
    gd2e run with
-   `-GNSSproducts <mount>/JPL_GNSS_Products/<TTT>` produces the same `Row` as
+   `-GNSSproducts <mount>/GIPSYX_GNSS_Products/<TTT>` produces the same `Row` as
    today's `fetchGNSSproducts.py` + `-orbClkDir` path.
 5. **Idempotent.** Resolving a date that is already complete contacts no
    server.
@@ -81,8 +87,8 @@ These findings come from the GipsyX 2.5 sources and a listing of JPL's server
    `scripts/sync-specs.sh`. The vendored copy stays an exact copy of
    gpm-specs.
 2. **Layout.** Add a `local_config.yaml` collection placing these products at
-   `JPL_GNSS_Products/{TTT}/{YYYY}/`. Any workspace root is then a valid
-   `-GNSSproducts` parent: `<root>/JPL_GNSS_Products/FIN`.
+   `GIPSYX_GNSS_Products/{TTT}/{YYYY}/`. Any workspace root is then a valid
+   `-GNSSproducts` parent: `<root>/GIPSYX_GNSS_Products/FIN`.
 3. **Fetch sets.** Add two fetch sets in the existing dependency-spec shape:
    - `gipsyx-final`: the six files, `TTT: FIN`;
    - `gipsyx-rapid`: the six files plus `JPL_GNSS_DONE`, `TTT: RAP`.
@@ -101,7 +107,7 @@ resolver and per-date manifest, reached through the `Client`.
 |---|---|---|
 | Engine dependencies | fetch set (`resolve.Set`) | the R1 sets |
 | Fetch one date | `resolve.Resolver`: workspace first, then the preference cascade, then download; block leases | called for a single date |
-| Per-file integrity | `lockfile` sidecars and `lockfile.Verify` | none |
+| Per-file integrity | lockfile sidecars and `provenance.Verify` | none |
 | Commit marker | per-date `manifest`, written only when every required item is present | item paths relative to the workspace root (R4) |
 | Already-cached lookup | `manifest.Load` + `Manifest.Valid` | exposed as `Client.Lookup` |
 
@@ -161,8 +167,8 @@ logs keep the detail.
 
   Empty means `file://<BaseDir>`, so local use needs only `BaseDir`. Three
   thin adapters sit over one `*blob.Bucket`:
-  1. a sink for `fetch`, which uploads a staged file once its lockfile
-     sidecar verifies;
+  1. a publish step: once a date has resolved, each item and its sidecar
+     are uploaded from the local workspace before the manifest is saved;
   2. `resolve.Manifests`;
   3. `lease.Store`.
 - **Publish order.** Content files and their lockfile sidecars are written
@@ -170,12 +176,10 @@ logs keep the detail.
   so no rename is needed, and the manifest never points at a partly written
   file. A reader may see a manifest before the files appear on a lagging
   mount; R3 classifies that as `ErrIncomplete`, which is retryable.
-- **Leases:**
-  - acquiring a lease uses `blob.WriterOptions.IfNotExist` (confirmed in
-    gocloud.dev v0.47.0), so only one writer can create a lease;
-  - renewing, releasing and taking over an expired lease replace the object
-    only if it is unchanged, using S3 `If-Match` on its ETag, set through
-    `BeforeWrite` on the S3 `PutObjectInput`.
+- **Leases** are generation objects written with `IfNotExist` only; no
+  `If-Match` is needed. `file://` stores use the existing flock-based
+  `lease.Dir` instead, because fileblob's `IfNotExist` is not atomic across
+  concurrent writers.
 - **One writer path.** The bucket prefix is written only through `Store`.
   Nothing writes through the mount, which processing tasks and the resolver
   mount read-only, if they mount it at all.
@@ -221,7 +225,7 @@ logs keep the detail.
   becomes `Client.Lookup(FetchSet("gipsyx-<quality>"), date, ...)` against
   `PRODUCT_ROOT`, the read-only S3 Files mount.
 - **gd2e reads the mirror directly.** gd2e is invoked with
-  `-GNSSproducts $PRODUCT_ROOT/JPL_GNSS_Products/<TTT>` instead of
+  `-GNSSproducts $PRODUCT_ROOT/GIPSYX_GNSS_Products/<TTT>` instead of
   `-orbClkDir`.
 - **Removed:**
   - the `fetchGNSSproducts.py` call;
@@ -296,11 +300,6 @@ logs keep the detail.
 - **Mount lag.** How quickly S3 Files reflects objects written through the
   API is unmeasured. Lag only delays readers (`ErrIncomplete`, retried); the
   spike (Testing 4) sizes the retry delay.
-- **`If-Match` through gocloud.** Lease renewal needs a compare-and-swap.
-  - If gocloud's `BeforeWrite` cannot set `If-Match`, the S3 lease adapter
-    uses the AWS SDK directly for that one call.
-  - v1's single-date resolver calls rarely contend, so this does not block
-    the rest.
 - **gpm-specs upstream.** The `JPL_GNSS` entries need review in gpm-specs. If
   that review is slow, they land in the vendored copy first, and
   `specs/SOURCE` records the divergence until upstream catches up.

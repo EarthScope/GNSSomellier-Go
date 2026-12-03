@@ -12,6 +12,7 @@ servers:
     hostname: "https://sideshow.jpl.nasa.gov"
     protocol: https
     auth_required: false
+    max_connections: 4
     description: >
       JPL public HTTPS server. FTP access was discontinued in 2019.
       IGS long-filename products are in pub/jpligsac/{GPSWEEK}/.

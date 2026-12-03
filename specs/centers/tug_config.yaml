@@ -16,6 +16,7 @@ servers:
     hostname: "ftp://gdc.cddis.eosdis.nasa.gov"
     protocol: ftps
     auth_required: false
+    max_connections: 4
     description: >
       TUG products are only available through the CDDIS/IGN IGS mirrors.
       Use the CDDIS center config for direct access.

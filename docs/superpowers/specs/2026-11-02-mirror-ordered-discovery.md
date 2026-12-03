@@ -72,6 +72,19 @@ in memory.
 9. **CLI.** `-hedge-delay` (default `2s`; a negative value disables hedging)
    and `-health-file` (default as above; empty disables persistence) are
    shared flags on every command.
+10. **Greedy searches.** (Added 2026-11-03.) Under `-patience greedy`, the
+    default, timeouts are not retried, and once any copy in a search has
+    matched, the search stops waiting on hosts that have not *answered* during
+    it. A host answers by opening the connection an operation exchanges data
+    over (an FTP data connection, an HTTP response) or by completing an
+    operation, "not found" included; accepting a login does not count. Copies
+    in flight on such hosts are cancelled, and no new copy is started on one.
+    Each is a failure wrapping `discover.ErrAbandoned`, is not recorded by
+    host health, and is reported under requirement 6. Listings on hosts that
+    have answered are waited for as before. `-patience patient` restores
+    retries and waits on every copy. Trade-off: a greedy search can return
+    before a preferred center that is slow to connect has answered, so the
+    top-ranked result may come from a less preferred source.
 
 ## Known trade-off
 
