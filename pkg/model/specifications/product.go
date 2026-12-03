@@ -13,11 +13,18 @@ import (
 // ProductBinding binds a product name to one format variant, with constraints
 // that pin or narrow fields.
 type ProductBinding struct {
-	Format      Str            `yaml:"format"`
-	Version     Str            `yaml:"version"`
-	Variant     Str            `yaml:"variant"`
+	// Format is the format the product's files are in, by name.
+	Format Str `yaml:"format"`
+	// Version is the version of that format.
+	Version Str `yaml:"version"`
+	// Variant is the variant of that version.
+	Variant Str `yaml:"variant"`
+	// Constraints fix or narrow fields of the filename for this product. A
+	// value is a literal ("ORB") or a regular expression ("0[12]D").
 	Constraints map[string]Str `yaml:"constraints"`
-	Templates   StrList        `yaml:"file_templates"`
+	// Templates lists filename templates to use in place of the variant's own.
+	// YAML key: file_templates.
+	Templates StrList `yaml:"file_templates"`
 	// Pos is where the binding's list item sits in its file.
 	Pos Pos `yaml:"-"`
 }
@@ -25,15 +32,20 @@ type ProductBinding struct {
 // ProductEntry is one named product and all the format variants that can
 // satisfy it.
 type ProductEntry struct {
-	Desc     string           `yaml:"description"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Bindings are the file shapes the product comes in. YAML key: formats.
 	Bindings []ProductBinding `yaml:"formats"`
 }
 
 // ProductSpec is a whole product spec file.
 type ProductSpec struct {
-	Name     Str                     `yaml:"name"`
+	// Name identifies the file's set of products.
+	Name Str `yaml:"name"`
+	// Products are the file's products, by name, such as "ORBIT".
 	Products map[string]ProductEntry `yaml:"products"`
-	Source   string                  `yaml:"-"`
+	// Source is the file the spec was read from.
+	Source string `yaml:"-"`
 }
 
 // LoadProducts reads one product spec file.

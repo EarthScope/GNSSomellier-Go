@@ -22,11 +22,13 @@ Upstream's `local/` directory is `cache/` here, and `local_config.yaml` is
 `products/format_spec.yaml` is `formats/format_spec.yaml` here; the sync script
 moves it.
 
-Two values are also changed locally:
+Some values are also changed locally:
 
 | File | Change |
 | --- | --- |
 | `centers/cddis_config.yaml` | three offerings added for the IGS real-time combination that CDDIS archives: `cddis_orbit_rts`, `cddis_clock_rts`, `cddis_bia_rts` (`AAA: IGS`, `TTT: RTS`). |
+| `centers/cddis_config.yaml` | three offerings added for the ultra-rapid products CDDIS mirrors: `cddis_orbit_ult` (ten centers), `cddis_clock_ult` (GRG, the only center with an ultra-rapid clock file) and `cddis_erp_ult`, all `TTT: ULT`, `PPP: OPS`. Only the issue at 00:00 is found for a date. |
+| `products/product_spec.yaml` | `ORBIT` and `CLOCK` pin `LEN` to `0[12]D` where upstream pins `01D`, because ultra-rapid orbit and clock files span two days. Without this no ultra-rapid orbit matches at any center. |
 | `centers/cod_config.yaml` | the offerings are upstream's, but the server is AIUB's S3-compatible bucket (`s3://aiub` at `zhw-b.s3.cloud.switch.ch`, id `code_s3`). Upstream declares `https://www.aiub.unibe.ch/download` with a `listing_url` key, which this implementation does not support. |
 
 Three files also carry `TODO` comments that upstream does not have, recording

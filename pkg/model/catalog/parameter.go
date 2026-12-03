@@ -77,6 +77,11 @@ type ParameterRegistry struct {
 // declares them, and CompileParameters checks them against the fields.
 //
 // A field computed from the date cannot be named here: the date sets it.
+//
+//	ps.Resolve("prodquality", "final", "RAP") // "TTT", ["FIN" "RAP"], nil
+//	ps.Resolve("TTT")                         // "TTT", nil, nil
+//	ps.Resolve("prodquality", "best")         // error: "best" is not a value of TTT
+//	ps.Resolve("YYYY", "2025")                // error: YYYY is set by the date
 func (ps ParameterRegistry) Resolve(name string, values ...string) (field string, codes []string, err error) {
 	field, ok := ps.names[strings.ToUpper(strings.TrimSpace(name))]
 	if !ok {

@@ -4,7 +4,7 @@ Status: as built, 2026-12-02 (uncommitted). It replaces the earlier proposal, mo
 
 ## 1. Principles
 
-1. **Imports go down only.** The core stays pure, and only the command handles signals. `internal/archtest` enforces it.
+1. **Imports go down only.** The core stays pure. `internal/archtest` was meant to enforce it but was never committed, so the rule holds by convention ([ADR-0001](../docs/adr/0001-layers-by-folder.md)).
 2. **`pkg/app` is the front door, not the only door.** Every package beneath it is importable and usable alone; `App` adds wiring and no logic.
 3. **The network package owns everything about talking to a server**: limits, retries, listing reuse and health. The layers above decide what to ask for and in what order.
 4. **Planning is pure.** A query becomes search targets without touching a server or a disk. The local cache is a directory path given as an argument, never state the planner holds.
@@ -124,7 +124,7 @@ outcomes, _, _ := q.Download(ctx)
 
 - A package's parent folder is its layer: `pkg/model`, `pkg/adapters`, `pkg/services`. `archtest` ranks by that folder, so a new package is placed by where it is put. Within a folder packages may import each other (in `pkg/model`: `catalog` and `query` use `specifications` and `template`).
 - No package under `pkg/model` imports `net`, `os/exec`, `os/signal` or `pkg/adapters/network`; `archtest` checks it.
-- `pkg/services/search`, `pkg/services/fetch` and `pkg/app` take the concrete `*network.Manager`. There is no interface between the services and the network: one was removed (`search.Lister`) because it had a single implementation. A test of a service runs against a `File` server in a temporary directory, or the interface comes back when a fake is written.
+- `pkg/services/search` takes a `search.Lister` (List, Down, AnsweredSince). It came back once a fake was written: `dev/search_seam.go` scripts one to check hedging, abandonment and down-skipping, which a `File` server cannot exercise because file servers keep no health record. `network.Manager` is the other implementation. `pkg/services/fetch` and `pkg/app` still take the concrete `*network.Manager`; fetch is checked against a `File` server in a temporary directory (`dev/local_storage.go`).
 - `pkg/services/resolve` composes `query.Planner`, `search.Finder` and `fetch.Fetcher`, and holds no state of its own.
 - `pkg/services/fetch` imports `pkg/services/search` for `Result`, which is a public type with a public target, so a result built by hand can be fetched.
 - Nothing in `pkg/` imports from `internal/`, which holds only `archtest`. Sharing and keeping listings is an unexported part of `pkg/adapters/network` (`shared.go`); `pkg/services/fetch` keeps two callers off one file with a lock per destination, and relies on its own on-disk check to make the second one a cache hit.

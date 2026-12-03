@@ -85,8 +85,7 @@
         "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
         "pins": {
           "CNT": "CLK",
-          "FMT": "CLK",
-          "LEN": "01D"
+          "FMT": "CLK"
         },
         "patterns": {
           "AAA": "[a-zA-Z0-9]{3}",
@@ -94,7 +93,7 @@
           "DDD": "\\d{3}",
           "FMT": "[A-Z0-9]{3}",
           "HH": "\\d{2}",
-          "LEN": "\\d{2}[DHMS]",
+          "LEN": "0[12]D",
           "MM": "\\d{2}",
           "PPP": "[A-Z0-9]{3}",
           "SMP": "\\d{2}[DHMS]",
@@ -320,8 +319,7 @@
         "filename": "{AAA}{V}{PPP}{TTT}_{YYYY}{DDD}{HH}{MM}_{LEN}_{SMP}_{CNT}.{FMT}.*",
         "pins": {
           "CNT": "ORB",
-          "FMT": "SP3",
-          "LEN": "01D"
+          "FMT": "SP3"
         },
         "patterns": {
           "AAA": "[a-zA-Z0-9]{3}",
@@ -329,7 +327,7 @@
           "DDD": "\\d{3}",
           "FMT": "[A-Z0-9]{3}",
           "HH": "\\d{2}",
-          "LEN": "\\d{2}[DHMS]",
+          "LEN": "0[12]D",
           "MM": "\\d{2}",
           "PPP": "[A-Z0-9]{3}",
           "SMP": "\\d{2}[DHMS]",

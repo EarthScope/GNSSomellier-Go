@@ -10,10 +10,16 @@ import (
 
 // CacheCollection is a group of products stored under one directory template.
 type CacheCollection struct {
-	Directory string  `yaml:"directory"`
-	Temporal  string  `yaml:"temporal"`
-	Desc      string  `yaml:"description"`
-	Items     StrList `yaml:"items"`
+	// Directory is where the collection's products are stored, as a template
+	// relative to the cache root, such as "{YYYY}/{DDD}/products".
+	Directory string `yaml:"directory"`
+	// Temporal says how often the products change: "daily", "hourly" or
+	// "static".
+	Temporal string `yaml:"temporal"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Items are the products stored in this collection, by name.
+	Items StrList `yaml:"items"`
 	// KeepCompressed stores .gz products as published instead of expanding
 	// them, for tools that read the archive directly.
 	KeepCompressed bool `yaml:"keep_compressed"`
@@ -23,10 +29,14 @@ type CacheCollection struct {
 
 // CacheSpec describes an on-disk (or in-bucket) layout.
 type CacheSpec struct {
-	Name        string                     `yaml:"name"`
-	Desc        string                     `yaml:"description"`
+	// Name identifies the layout.
+	Name string `yaml:"name"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Collections are the layout's groups of products, by collection name.
 	Collections map[string]CacheCollection `yaml:"collections"`
-	Source      string                     `yaml:"-"`
+	// Source is the file the spec was read from.
+	Source string `yaml:"-"`
 }
 
 // LoadCache reads one cache layout YAML file (cache/*.yaml).

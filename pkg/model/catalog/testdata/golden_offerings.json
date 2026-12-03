@@ -377,6 +377,48 @@
         "server": "cddis_ftps"
       },
       {
+        "offering": "cddis_orbit_ult",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD",
+            "EMR",
+            "ESA",
+            "GFZ",
+            "GRG",
+            "IGS",
+            "JGX",
+            "SIO",
+            "USN",
+            "WHU"
+          ],
+          "LEN": [
+            "02D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
         "offering": "cddis_clock",
         "product": "CLOCK",
         "binding": 0,
@@ -448,6 +490,38 @@
         "server": "cddis_ftps"
       },
       {
+        "offering": "cddis_clock_ult",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "LEN": [
+            "02D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
         "offering": "cddis_erp",
         "product": "ERP",
         "binding": 0,
@@ -472,6 +546,38 @@
           "TTT": [
             "FIN",
             "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_erp_ult",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD",
+            "EMR",
+            "ESA",
+            "GFZ",
+            "GRG",
+            "IGS",
+            "JGX",
+            "USN",
+            "WHU"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "ULT"
           ]
         },
         "directory": "gnss/products/{GPSWEEK}/",

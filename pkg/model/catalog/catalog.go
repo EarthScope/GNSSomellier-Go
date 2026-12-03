@@ -6,6 +6,27 @@
 // The compiled Catalog answers what the specs say: every product, every
 // offering each analysis center declares, and where each product is stored.
 // It does no I/O: nothing here lists a server or checks that a file exists.
+//
+// Example. Collect the spec files, compile them, and ask the catalog
+// questions:
+//
+//	var src catalog.Sources
+//	if err := src.AddTreeFS(os.DirFS("specs"), "specs"); err != nil {
+//		return err
+//	}
+//	cat, err := catalog.Compile(src) // err lists every problem, with file and line
+//	if err != nil {
+//		return err
+//	}
+//
+//	// Which solutions of the orbit product does CDDIS serve?
+//	for _, o := range cat.Offerings("CDDIS", "ORBIT") {
+//		fmt.Println(o.ID(), o.Values("TTT")) // cddis_orbit [FIN RAP]
+//	}
+//
+//	// Turn a name a person would use into the catalog's field and codes.
+//	field, codes, err := cat.Parameters().Resolve("prodquality", "final")
+//	// field == "TTT", codes == []string{"FIN"}
 package catalog
 
 import (

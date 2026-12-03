@@ -13,11 +13,15 @@ type Protocol uint8
 const (
 	// ProtocolUnknown is the zero value. No compiled Server carries it.
 	ProtocolUnknown Protocol = iota
+	// FTP is plain FTP.
 	FTP
 	// FTPS is FTP with explicit TLS.
 	FTPS
+	// HTTP is plain HTTP, read through directory index pages.
 	HTTP
+	// HTTPS is HTTP over TLS.
 	HTTPS
+	// SFTP is file transfer over SSH.
 	SFTP
 	// S3 is an S3 bucket; Server.Host is the bucket name.
 	S3
@@ -57,8 +61,11 @@ const DefaultMaxConns = 4
 // Server is one endpoint a center declares, resolved and validated. It is a
 // plain value; copies are independent.
 type Server struct {
-	ID   string
+	// ID names the server within its center, such as "cddis_ftps".
+	ID string
+	// Name is the server's full name.
 	Name string
+	// Desc is free text for people.
 	Desc string
 	// Protocol is the declared protocol. It wins over the hostname's scheme,
 	// so a server declared "ftps" with hostname "ftp://..." is FTPS.

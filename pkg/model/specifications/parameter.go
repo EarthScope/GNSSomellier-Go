@@ -14,8 +14,12 @@ import (
 
 // Parameter is one field declaration.
 type Parameter struct {
-	Name        string `yaml:"name"`
-	Pattern     string `yaml:"pattern"`
+	// Name is the field's code, such as "TTT". It is the entry's key.
+	Name string `yaml:"name"`
+	// Pattern is the regular expression a value of the field matches, such as
+	// "[A-Z]{3}".
+	Pattern string `yaml:"pattern"`
+	// Description is free text for people.
 	Description string `yaml:"description"`
 	// Pos is where the declaration sits in its file.
 	Pos Pos `yaml:"-"`
@@ -27,8 +31,13 @@ type Parameter struct {
 // non-empty Pattern or Description overrides the declaration's for that
 // variant.
 type FieldRef struct {
-	Name        string `yaml:"name"`
-	Pattern     string `yaml:"pattern"`
+	// Name is the declared field referred to, such as "AAA".
+	Name string `yaml:"name"`
+	// Pattern, when set, replaces the field's declared pattern for this
+	// variant.
+	Pattern string `yaml:"pattern"`
+	// Description, when set, replaces the field's declared description for
+	// this variant.
 	Description string `yaml:"description"`
 	// Pos is where the reference sits in its file; zero when unknown.
 	Pos Pos `yaml:"-"`
@@ -43,8 +52,10 @@ func IsPattern(v string) bool { return regexMeta.MatchString(v) }
 
 // ParameterSpec is a whole parameter spec file.
 type ParameterSpec struct {
+	// Parameters are the file's fields, sorted by name.
 	Parameters []Parameter
-	Source     string
+	// Source is the file the spec was read from.
+	Source string
 }
 
 // LoadParameters reads meta_spec.yaml.

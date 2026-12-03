@@ -13,20 +13,38 @@
 // that day".
 //
 // The search owns the order servers are asked in and when to stop waiting.
-// Connection limits, retries, listing reuse and server health belong to the
-// network.Manager.
+// Connection limits, retries, listing reuse and server health belong behind
+// the Lister it is given: network.Manager in use, or a scripted fake that
+// checks hedging and abandonment without a network.
+//
+// Example. Look for planned targets, preferring final solutions:
+//
+//	finder := search.New(net, search.Options{}) // net is a *network.Manager
+//	prefs := []search.Preference{{Field: "TTT", Order: []string{"FIN", "RAP"}}}
+//	report, err := finder.Find(ctx, targets, prefs, false) // false: wait for every server
+//	if err != nil {
+//		return err // ctx ended
+//	}
+//	for _, r := range report.Results {
+//		fmt.Println(r.Source, r.Filename, r.URI())
+//	}
+//	if report.Absent() {
+//		// every server answered and none has it
+//	}
 package search
 
 import (
 	"context"
 	"errors"
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 	"sync"
 	"time"
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/network"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/provenance"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
 )
@@ -36,12 +54,15 @@ type Result struct {
 	// Target is the search target the file matched.
 	Target query.SearchTarget
 
+	// Product is the name of the product the file is, such as "ORBIT".
 	Product string
 	// Source is where the file was found: a center's ID, or
 	// query.LocalSource.
 	Source string
+	// Server is the server, or local directory, the file is on.
 	Server catalog.Server
-	Dir    string
+	// Dir is the directory the file is in, relative to the server.
+	Dir string
 	// Filename is the file's name as the server lists it.
 	Filename string
 	// Size is the size in bytes, or -1 when the server does not report one.
@@ -66,6 +87,15 @@ func (r Result) Path() string {
 	return strings.Trim(r.Dir, "/") + "/" + r.Filename
 }
 
+// LocalPath is where a file found in a local directory is on disk, or ""
+// for a file on a server.
+func (r Result) LocalPath() string {
+	if !r.Local() {
+		return ""
+	}
+	return filepath.Join(r.Server.Base, filepath.FromSlash(r.Path()))
+}
+
 // AnalysisCenter returns the AAA field, or "" when the product has none.
 func (r Result) AnalysisCenter() string { return r.Values["AAA"] }
 
@@ -76,11 +106,16 @@ func (r Result) Timeliness() string { return r.Values["TTT"] }
 type Failure struct {
 	// Source is the center's ID, or query.LocalSource.
 	Source string
+	// Server is the server that could not be listed.
 	Server catalog.Server
-	Dir    string
-	Err    error
+	// Dir is the directory on it.
+	Dir string
+	// Err is why.
+	Err error
 }
 
+// Error says which directory could not be listed and why, naming the center
+// when there is one: "CDDIS (ftps://host/dir): timed out".
 func (f Failure) Error() string {
 	loc := f.Server.URL()
 	if f.Dir != "" {
@@ -92,6 +127,8 @@ func (f Failure) Error() string {
 	return fmt.Sprintf("%s: %v", loc, f.Err)
 }
 
+// Unwrap returns the underlying error, so errors.Is finds causes such as
+// network.ErrServerDown in a Failure.
 func (f Failure) Unwrap() error { return f.Err }
 
 // Report is the outcome of a search.
@@ -126,14 +163,30 @@ type Options struct {
 	HedgeDelay time.Duration
 }
 
+// Lister is what a Finder needs from the network. network.Manager is one; a
+// fake that answers from a script is the other.
+type Lister interface {
+	// List returns the entries of dir on srv whose names start with prefix
+	// (an empty prefix lists everything). A directory that does not exist is
+	// an error wrapping network.ErrNotFound.
+	List(ctx context.Context, srv catalog.Server, dir, prefix string) ([]network.Entry, error)
+	// Down reports whether srv is not worth asking: a copy on it is skipped,
+	// with a failure wrapping network.ErrServerDown.
+	Down(srv catalog.Server) bool
+	// AnsweredSince reports whether srv has answered since t. A greedy Find
+	// stops waiting on servers that have never answered (zero t) once it has
+	// a result.
+	AnsweredSince(srv catalog.Server, t time.Time) bool
+}
+
 // Finder runs searches. It is safe for concurrent use.
 type Finder struct {
-	net   *network.Manager
+	net   Lister
 	hedge time.Duration
 }
 
 // New returns a Finder that lists through net.
-func New(net *network.Manager, o Options) *Finder {
+func New(net Lister, o Options) *Finder {
 	hedge := o.HedgeDelay
 	if hedge == 0 {
 		hedge = DefaultHedgeDelay
@@ -391,7 +444,7 @@ func tryCopy(ctx context.Context, t *query.SearchTarget, ls *listings) copyOutco
 // network manager shares identical requests and keeps their answers, so only
 // one reaches the server.
 type listings struct {
-	net *network.Manager
+	net Lister
 	// greedy is whether finding a result stops the wait on servers that have
 	// never answered.
 	greedy bool
@@ -479,15 +532,12 @@ func (ls *listings) listed() int {
 // listingKey identifies one directory on one server.
 func listingKey(srv catalog.Server, dir string) string { return srv.URL() + "\x00" + dir }
 
-// sidecarSuffixes are metadata files a product directory may hold beside the
-// products. Matching them back as products would treat metadata as products.
-var sidecarSuffixes = []string{".lock", "_lock.json", "_prov.json"}
-
 // match pairs every entry in a listing against the target's filename pattern.
 func match(t *query.SearchTarget, entries []network.Entry) []Result {
 	var out []Result
 	for _, e := range entries {
-		if e.IsDir || sidecar(e.Name) {
+		// A provenance record beside a product is not a product.
+		if e.IsDir || provenance.IsSidecar(e.Name) {
 			continue
 		}
 		got := t.File.FindStringSubmatch(e.Name)
@@ -515,15 +565,6 @@ func match(t *query.SearchTarget, entries []network.Entry) []Result {
 		})
 	}
 	return out
-}
-
-func sidecar(name string) bool {
-	for _, s := range sidecarSuffixes {
-		if strings.HasSuffix(name, s) {
-			return true
-		}
-	}
-	return false
 }
 
 // dedupe collapses results that name the same file on the same server, keeping

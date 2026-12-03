@@ -4,6 +4,28 @@
 // Planning is pure computation over a compiled catalog. It contacts no server
 // and reads no file. Plan looks on the centers' servers; PlanLocal looks for
 // the same files in a local cache directory given as an argument.
+//
+// Example. Plan where CODE's final orbit for a day would be, on the servers and
+// in a local directory:
+//
+//	planner := query.NewPlanner(cat)
+//	q := query.Query{
+//		Product: "ORBIT",
+//		Date:    time.Date(2025, 1, 15, 0, 0, 0, 0, time.UTC),
+//		Where:   map[string][]string{"TTT": {"FIN"}, "AAA": {"COD"}}, // field codes
+//	}
+//	targets, err := planner.Plan(q)
+//	for _, t := range targets {
+//		fmt.Println(t.Source, t.Server.URL(), t.Dir, t.Prefix)
+//		// CDDIS ftps://gdc.cddis.eosdis.nasa.gov gnss/products/2349/ COD
+//	}
+//	local, err := planner.PlanLocal(q, "/data/gnss")
+//
+// The Classifier goes the other way, from a filename to its product:
+//
+//	c, err := query.NewClassifier(cat)
+//	m, ok := c.Classify("COD0OPSFIN_20250150000_01D_05M_ORB.SP3.gz", nil)
+//	// ok == true, m.Product.ID() == "ORBIT", m.Values["AAA"] == "COD"
 package query
 
 import (
@@ -179,7 +201,7 @@ func (p *Planner) PlanLocal(q Query, dir string) ([]SearchTarget, error) {
 	seen := map[string]bool{}
 	for _, t := range remote {
 		t.Source, t.Server = LocalSource, srv
-		t.Dir, _ = home.Directory.Render(t.Values)
+		t.Dir = home.Dir(t.Values)
 		key := t.Dir + "\x00" + t.Key()
 		if seen[key] {
 			continue

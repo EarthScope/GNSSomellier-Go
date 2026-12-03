@@ -13,16 +13,22 @@ import (
 // Order: []string{"FIN", "RAP", "ULT"}}: prefer final solutions, fall back to
 // rapid, then ultra-rapid.
 type Preference struct {
+	// Field is the field to rank by, by its code, such as "TTT".
 	Field string
+	// Order lists the field's values from most to least preferred.
 	Order []string
 }
 
-// rank returns the position of a result's value in the preference order, or a
-// value one past the end when it is absent: unranked values sort last.
-func (p Preference) rank(r Result) int {
-	v := r.Values[p.Field]
+// Position is where value falls in the preference's order, compared without
+// regard to case, or len(Order) when the order does not list it: a value the
+// preference does not rank sorts after every value it does. A lower position
+// is preferred.
+//
+// It is the one ranking rule: Rank orders results by it, and a bundle orders
+// its families by it.
+func (p Preference) Position(value string) int {
 	for i, want := range p.Order {
-		if strings.EqualFold(want, v) {
+		if strings.EqualFold(want, value) {
 			return i
 		}
 	}
@@ -61,7 +67,7 @@ func Rank(rs []Result, prefs []Preference) {
 			return a.Local()
 		}
 		for _, p := range prefs {
-			if x, y := p.rank(a), p.rank(b); x != y {
+			if x, y := p.Position(a.Values[p.Field]), p.Position(b.Values[p.Field]); x != y {
 				return x < y
 			}
 		}

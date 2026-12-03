@@ -61,6 +61,33 @@ products:
       - {name: SMP, value: "30S"}
     directory: {pattern: "gnss/products/{GPSWEEK}/"}
 
+  # Ultra-rapid orbits, issued every six hours as two-day files (a day
+  # observed, a day predicted). A query is for a date, so it finds the file
+  # issued at 00:00 that day; the later issues (0600, 1200, 1800) are not
+  # reachable until queries can name an epoch. Not in upstream.
+  - id: cddis_orbit_ult
+    product_name: ORBIT
+    server_id: cddis_ftps
+    available: true
+    description: Ultra-rapid (ULT) orbits from the IGS analysis centers
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: AAA, value: EMR}
+      - {name: AAA, value: ESA}
+      - {name: AAA, value: GFZ}
+      - {name: AAA, value: GRG}
+      - {name: AAA, value: IGS}
+      - {name: AAA, value: JGX}
+      - {name: AAA, value: SIO}
+      - {name: AAA, value: USN}
+      - {name: AAA, value: WHU}
+      - {name: TTT, value: ULT}
+      - {name: PPP, value: OPS}
+      - {name: LEN, value: "02D"}
+      - {name: SMP, value: "05M"}
+      - {name: SMP, value: "15M"}
+    directory: {pattern: "gnss/products/{GPSWEEK}/"}
+
   # ── Clocks ──────────────────────────────────────────────────────
   - id: cddis_clock
     product_name: CLOCK
@@ -101,6 +128,22 @@ products:
       - {name: SMP, value: "10S"}
     directory: {pattern: "gnss/products/{GPSWEEK}/"}
 
+  # Ultra-rapid clocks. Only GRG publishes a clock file this early; the
+  # other centers' ultra-rapid clocks are inside their orbit files. Not in
+  # upstream.
+  - id: cddis_clock_ult
+    product_name: CLOCK
+    server_id: cddis_ftps
+    available: true
+    description: Ultra-rapid (ULT) clocks
+    parameters:
+      - {name: AAA, value: GRG}
+      - {name: TTT, value: ULT}
+      - {name: PPP, value: OPS}
+      - {name: LEN, value: "02D"}
+      - {name: SMP, value: "05M"}
+    directory: {pattern: "gnss/products/{GPSWEEK}/"}
+
   # ── ERP ─────────────────────────────────────────────────────────
   - id: cddis_erp
     product_name: ERP
@@ -118,6 +161,26 @@ products:
       - {name: TTT, value: RAP}
       - {name: PPP, value: OPS}
       - {name: PPP, value: MGX}
+    directory: {pattern: "gnss/products/{GPSWEEK}/"}
+
+  # Ultra-rapid ERP, issued with the ultra-rapid orbits. Not in upstream.
+  - id: cddis_erp_ult
+    product_name: ERP
+    server_id: cddis_ftps
+    available: true
+    description: Ultra-rapid (ULT) Earth rotation parameters
+    parameters:
+      - {name: AAA, value: COD}
+      - {name: AAA, value: EMR}
+      - {name: AAA, value: ESA}
+      - {name: AAA, value: GFZ}
+      - {name: AAA, value: GRG}
+      - {name: AAA, value: IGS}
+      - {name: AAA, value: JGX}
+      - {name: AAA, value: USN}
+      - {name: AAA, value: WHU}
+      - {name: TTT, value: ULT}
+      - {name: PPP, value: OPS}
     directory: {pattern: "gnss/products/{GPSWEEK}/"}
 
   # ── Biases ──────────────────────────────────────────────────────

@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"slices"
+	"strings"
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/template"
@@ -11,9 +12,33 @@ import (
 // the collection's directory template, and whether files keep their
 // compression.
 type Home struct {
+	// Layout and Collection name where the product is stored: the layout, and
+	// the collection within it.
 	Layout, Collection string
-	Directory          template.Template
-	KeepCompressed     bool
+	// Directory is the collection's directory, as a template relative to the
+	// cache root.
+	Directory template.Template
+	// KeepCompressed reports that the collection stores .gz files as
+	// published instead of expanding them.
+	KeepCompressed bool
+}
+
+// Dir is the directory, relative to the local directory, that holds a file
+// with values. A field the values do not bind renders as its {FIELD} name.
+func (h Home) Dir(values template.Binder) string {
+	dir, _ := h.Directory.Render(values)
+	return dir
+}
+
+// Stored is the name a file served as filename is kept under: the name
+// itself when the collection keeps files compressed or the file is not
+// gzipped, and otherwise the name with its .gz removed, since the file is
+// stored expanded.
+func (h Home) Stored(filename string) string {
+	if h.KeepCompressed {
+		return filename
+	}
+	return strings.TrimSuffix(filename, ".gz")
 }
 
 // Layout is a compiled cache layout: where each product it lists is stored. It

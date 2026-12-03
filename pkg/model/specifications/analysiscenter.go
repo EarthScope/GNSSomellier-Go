@@ -10,28 +10,47 @@ import (
 
 // Pin assigns a value (or a pattern override) to a field for one offering.
 type Pin struct {
-	Name    string `yaml:"name"`
-	Value   Str    `yaml:"value"`
+	// Name is the field being set, such as "AAA".
+	Name string `yaml:"name"`
+	// Value is the value the offering has for the field, such as "COD". A field
+	// may be pinned several times to offer several values.
+	Value Str `yaml:"value"`
+	// Pattern, when set in place of Value, narrows the field to a regular
+	// expression for this offering.
 	Pattern string `yaml:"pattern"`
 }
 
 // PathPattern is the "{pattern: ...}" wrapper the center specs use for
 // directories.
 type PathPattern struct {
+	// Pattern is the directory template, such as "gnss/products/{GPSWEEK}/".
 	Pattern string `yaml:"pattern"`
 }
 
 // CenterProduct is one product offering hosted by a center.
 type CenterProduct struct {
-	ID        string      `yaml:"id"`
-	ProductID Str         `yaml:"product_name"`
-	ServerID  string      `yaml:"server_id"`
-	Available *bool       `yaml:"available"`
-	Desc      string      `yaml:"description"`
-	Versions  StrList     `yaml:"product_version"`
-	Pins      []Pin       `yaml:"parameters"`
+	// ID names the offering within its center, such as "cddis_orbit".
+	ID string `yaml:"id"`
+	// ProductID is the product offered, by its name in the product spec, such
+	// as "ORBIT". YAML key: product_name.
+	ProductID Str `yaml:"product_name"`
+	// ServerID is the server the files are on, by its ID in the same center.
+	ServerID string `yaml:"server_id"`
+	// Available is false to switch the offering off without deleting it. Nil,
+	// the key being absent, means available; see IsAvailable.
+	Available *bool `yaml:"available"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Versions limits the offering to these versions of the product's format.
+	// Empty means all. YAML key: product_version, a string or a list.
+	Versions StrList `yaml:"product_version"`
+	// Pins are the field values the offering serves. YAML key: parameters.
+	Pins []Pin `yaml:"parameters"`
+	// Directory is where the files are on the server, as a template.
 	Directory PathPattern `yaml:"directory"`
-	Checksum  string      `yaml:"checksum"`
+	// Checksum is the digest the center publishes for the file, when it pins
+	// one.
+	Checksum string `yaml:"checksum"`
 	// Pos is where the product's list item sits in its file.
 	Pos Pos `yaml:"-"`
 }
@@ -42,14 +61,24 @@ func (c CenterProduct) IsAvailable() bool { return c.Available == nil || *c.Avai
 
 // CenterSpec is one center YAML file.
 type CenterSpec struct {
-	ID       string          `yaml:"id"`
-	Extends  string          `yaml:"extends"`
-	Name     string          `yaml:"name"`
-	Desc     string          `yaml:"description"`
-	Website  string          `yaml:"website"`
-	Servers  []Server        `yaml:"servers"`
+	// ID is the center's short name, such as "CDDIS". A file has either ID,
+	// to declare a center, or Extends, to add to one.
+	ID string `yaml:"id"`
+	// Extends is the ID of a center declared in another file, which this file
+	// adds servers or products to.
+	Extends string `yaml:"extends"`
+	// Name is the center's full name.
+	Name string `yaml:"name"`
+	// Desc is free text for people.
+	Desc string `yaml:"description"`
+	// Website is the center's home page.
+	Website string `yaml:"website"`
+	// Servers are the endpoints the center serves files from.
+	Servers []Server `yaml:"servers"`
+	// Products are the center's offerings.
 	Products []CenterProduct `yaml:"products"`
-	Source   string          `yaml:"-"`
+	// Source is the file the spec was read from.
+	Source string `yaml:"-"`
 	// Pos is the file's position; a center is a whole file, so Line is 1.
 	Pos Pos `yaml:"-"`
 }

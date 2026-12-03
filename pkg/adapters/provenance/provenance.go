@@ -1,15 +1,30 @@
-// Package provenance reads and writes the records that make a resolution
-// reproducible.
+// Package provenance keeps the files in local storage trustworthy. It decides
+// whether a file already there may be used, and it is the only way a new file
+// gets there: staged beside its destination, verified, renamed into place,
+// and recorded in a sidecar.
 //
-// The JSON is deliberately wire-compatible with the Python
-// gnss_product_management.lockfile models. Go sidecars use the "<file>_prov.json"
-// suffix; Python's default lockfile lookup uses "<file>_lock.json".
+// The sidecar is "<file>_prov.json". Its JSON is wire-compatible with the
+// Python gnss_product_management.lockfile product record, whose own default
+// lookup uses "<file>_lock.json".
+//
+// A file with no sidecar is usable: nothing contradicts it, as for files that
+// predate sidecars. A file whose sidecar records another hash, or that does
+// not match the checksum its center declares, is evicted.
+//
+// Example. Ask whether a file already in local storage may be used:
+//
+//	state, err := provenance.Check("/data/gnss/2025/015/products/x.SP3", "")
+//	if state == provenance.Kept {
+//		// use it; no download needed
+//	}
 package provenance
 
 import (
+	"compress/gzip"
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"os"
@@ -18,19 +33,232 @@ import (
 	"time"
 )
 
-// SidecarSuffix is appended to a data file's name to locate its provenance record.
+// SidecarSuffix is appended to a file's name to name its sidecar.
 const SidecarSuffix = "_prov.json"
 
-const manifestSuffix = "_lock.json"
-
-// Alternative is a mirror the product could also be fetched from.
-type Alternative struct {
-	URL string `json:"url"`
+// IsSidecar reports whether name is a provenance record rather than a
+// product: a Go sidecar, a Python lockfile, or a lock file.
+func IsSidecar(name string) bool {
+	return strings.HasSuffix(name, SidecarSuffix) ||
+		strings.HasSuffix(name, "_lock.json") ||
+		strings.HasSuffix(name, ".lock")
 }
 
-// Product is one locked file: where it came from, what it hashed to, and where
-// it landed.
-type Product struct {
+// Record is what a sidecar says about where a file came from.
+type Record struct {
+	// Product is the product's ID, such as ORBIT.
+	Product string
+	// URL is where the file was downloaded from, without credentials.
+	URL string
+}
+
+// State is what Check found at a path.
+type State int
+
+const (
+	// Absent means there is no file at the path.
+	Absent State = iota
+	// Kept means the file is there and may be used.
+	Kept
+	// Evicted means a file was there that could not be trusted, and it and
+	// its sidecar have been removed.
+	Evicted
+)
+
+// String returns the state in lower case: "absent", "kept" or "evicted".
+func (s State) String() string {
+	switch s {
+	case Kept:
+		return "kept"
+	case Evicted:
+		return "evicted"
+	default:
+		return "absent"
+	}
+}
+
+// Check decides whether the file at path may be used. A file is kept when
+// nothing contradicts it: its sidecar, if any, records its hash, and it
+// matches checksum, when the center declares one ("sha256:<hex>"). A
+// declared checksum outranks the sidecar, since it describes the file as
+// served. A file that fails either, or whose sidecar cannot be read, is
+// removed along with its sidecar.
+//
+// The error reports what could not be done, such as reading the file or
+// removing it; the State is still the best answer.
+func Check(path, checksum string) (State, error) {
+	if _, err := os.Stat(path); err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return Absent, nil
+		}
+		return Absent, err
+	}
+	ok, err := trusted(path, checksum)
+	if err != nil {
+		return Absent, err
+	}
+	if ok {
+		return Kept, nil
+	}
+	return Evicted, remove(path)
+}
+
+// trusted reports whether nothing contradicts the file at path. An
+// unreadable sidecar contradicts it.
+func trusted(path, checksum string) (bool, error) {
+	rec, err := readSidecar(path)
+	if err != nil {
+		return false, nil
+	}
+	var got string
+	if checksum != "" || (rec != nil && rec.Hash != "") {
+		if got, err = hashFile(path); err != nil {
+			return false, err
+		}
+	}
+	if checksum != "" && got != checksum {
+		return false, nil
+	}
+	if rec != nil && rec.Hash != "" && got != rec.Hash {
+		return false, nil
+	}
+	return true, nil
+}
+
+// remove deletes a file and its sidecar.
+func remove(path string) error {
+	return errors.Join(removeIfThere(path), removeIfThere(sidecarPath(path)))
+}
+
+func removeIfThere(path string) error {
+	if err := os.Remove(path); err != nil && !errors.Is(err, os.ErrNotExist) {
+		return err
+	}
+	return nil
+}
+
+// Staged is a file being written beside its destination. Nothing is visible
+// at the destination until Commit succeeds. Discard it when done, whether or
+// not it was committed.
+type Staged struct {
+	f    *os.File
+	dest string
+}
+
+// Stage starts a file that will be committed to dest, creating dest's
+// directory if needed.
+func Stage(dest string) (*Staged, error) {
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		return nil, err
+	}
+	f, err := os.CreateTemp(filepath.Dir(dest), "."+filepath.Base(dest)+".part.*")
+	if err != nil {
+		return nil, err
+	}
+	return &Staged{f: f, dest: dest}, nil
+}
+
+// Write appends to the staged file.
+func (s *Staged) Write(p []byte) (int, error) { return s.f.Write(p) }
+
+// Rewind empties the staged file, so a transfer that is retried starts over
+// rather than appending to what an earlier attempt left.
+func (s *Staged) Rewind() error {
+	if err := s.f.Truncate(0); err != nil {
+		return err
+	}
+	_, err := s.f.Seek(0, io.SeekStart)
+	return err
+}
+
+// Commit verifies the staged file, renames it to its destination and records
+// rec in its sidecar, returning its size. It fails, and leaves the
+// destination as it was, when the file is empty, when size is not negative
+// and the file is another size, or when checksum is declared and the file
+// does not match it.
+func (s *Staged) Commit(size int64, checksum string, rec Record) (int64, error) {
+	n, err := s.publish(size, checksum)
+	if err != nil {
+		return 0, err
+	}
+	return n, writeSidecar(s.dest, rec)
+}
+
+// publish checks the staged file and renames it into place, without a
+// sidecar.
+func (s *Staged) publish(size int64, checksum string) (int64, error) {
+	if err := s.f.Sync(); err != nil {
+		return 0, err
+	}
+	info, err := s.f.Stat()
+	if err != nil {
+		return 0, err
+	}
+	if err := s.f.Close(); err != nil {
+		return 0, err
+	}
+	n := info.Size()
+	switch {
+	case n == 0:
+		return 0, fmt.Errorf("%s: no data", s.dest)
+	case size >= 0 && n != size:
+		return 0, fmt.Errorf("%s: got %d bytes, expected %d", s.dest, n, size)
+	}
+	if checksum != "" {
+		got, err := hashFile(s.f.Name())
+		if err != nil {
+			return 0, err
+		}
+		if got != checksum {
+			return 0, fmt.Errorf("%s: checksum %s does not match declared %s", s.dest, got, checksum)
+		}
+	}
+	if err := os.Chmod(s.f.Name(), 0o644); err != nil {
+		return 0, err
+	}
+	return n, os.Rename(s.f.Name(), s.dest)
+}
+
+// Discard removes the staged file. After a successful Commit there is
+// nothing left to remove, so it is safe to defer.
+func (s *Staged) Discard() {
+	s.f.Close()
+	os.Remove(s.f.Name())
+}
+
+// Expand gunzips archive into plain, records rec beside plain, and removes
+// the archive and its sidecar. The expansion is staged, so a crash part way
+// leaves the archive intact and no partial plain file.
+func Expand(archive, plain string, rec Record) error {
+	in, err := os.Open(archive)
+	if err != nil {
+		return err
+	}
+	defer in.Close()
+	zr, err := gzip.NewReader(in)
+	if err != nil {
+		return fmt.Errorf("%s: %w", archive, err)
+	}
+	defer zr.Close()
+
+	st, err := Stage(plain)
+	if err != nil {
+		return err
+	}
+	defer st.Discard()
+	if _, err := io.Copy(st, zr); err != nil {
+		return fmt.Errorf("%s: %w", archive, err)
+	}
+	if _, err := st.Commit(-1, "", rec); err != nil {
+		return err
+	}
+	in.Close()
+	return remove(archive)
+}
+
+// sidecar is the JSON record beside a file, in the Python lockfile's
+// product shape.
+type sidecar struct {
 	Name        string `json:"name"`
 	Description string `json:"description"`
 	Timestamp   string `json:"timestamp"`
@@ -40,26 +268,70 @@ type Product struct {
 	// Size is a pointer because the Python model allows null.
 	Size         *int64        `json:"size"`
 	Sink         string        `json:"sink"`
-	Alternatives []Alternative `json:"alternatives"`
+	Alternatives []alternative `json:"alternatives"`
 }
 
-// File is the aggregate manifest for one processing day.
-type File struct {
-	Date         string         `json:"date"`
-	Package      string         `json:"package"`
-	Task         string         `json:"task"`
-	Version      string         `json:"version"`
-	RequiresDate bool           `json:"requires_date"`
-	Timestamp    string         `json:"timestamp"`
-	Products     []Product      `json:"products"`
-	Metadata     map[string]any `json:"metadata,omitempty"`
+type alternative struct {
+	URL string `json:"url"`
 }
 
-// Now formats a timestamp the way the Python models do.
-func Now() string { return time.Now().UTC().Format(time.RFC3339Nano) }
+func sidecarPath(path string) string { return path + SidecarSuffix }
 
-// HashFile returns the "sha256:<hex>" digest of the file at path.
-func HashFile(path string) (string, error) {
+// readSidecar loads the sidecar beside path; with none it returns nil.
+func readSidecar(path string) (*sidecar, error) {
+	b, err := os.ReadFile(sidecarPath(path))
+	if err != nil {
+		if errors.Is(err, os.ErrNotExist) {
+			return nil, nil
+		}
+		return nil, err
+	}
+	var rec sidecar
+	if err := json.Unmarshal(b, &rec); err != nil {
+		return nil, fmt.Errorf("%s: %w", sidecarPath(path), err)
+	}
+	return &rec, nil
+}
+
+// writeSidecar records the file at path, with its hash and size.
+func writeSidecar(path string, rec Record) error {
+	info, err := os.Stat(path)
+	if err != nil {
+		return err
+	}
+	hash, err := hashFile(path)
+	if err != nil {
+		return err
+	}
+	size := info.Size()
+	b, err := json.MarshalIndent(sidecar{
+		Name:         rec.Product,
+		Timestamp:    time.Now().UTC().Format(time.RFC3339Nano),
+		URL:          rec.URL,
+		Hash:         hash,
+		Size:         &size,
+		Sink:         path,
+		Alternatives: []alternative{},
+	}, "", "  ")
+	if err != nil {
+		return err
+	}
+	// The sidecar is staged like any other file, so a reader never sees a
+	// half-written record. The Python writer truncates in place.
+	st, err := Stage(sidecarPath(path))
+	if err != nil {
+		return err
+	}
+	defer st.Discard()
+	if _, err := st.Write(b); err != nil {
+		return err
+	}
+	_, err = st.publish(-1, "")
+	return err
+}
+
+// hashFile returns the "sha256:<hex>" digest of the file at path.
+func hashFile(path string) (string, error) {
 	f, err := os.Open(path)
 	if err != nil {
 		return "", err
@@ -70,203 +342,4 @@ func HashFile(path string) (string, error) {
 		return "", err
 	}
 	return "sha256:" + hex.EncodeToString(h.Sum(nil)), nil
-}
-
-// SidecarPath returns the provenance record path for a data file.
-func SidecarPath(sink string) string { return sink + SidecarSuffix }
-
-// ReadSidecar loads the provenance record beside sink. A missing sidecar is not an
-// error: it reports (nil, nil), since files predating the lockfile convention
-// are still usable.
-func ReadSidecar(sink string) (*Product, error) {
-	b, err := os.ReadFile(SidecarPath(sink))
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var p Product
-	if err := json.Unmarshal(b, &p); err != nil {
-		return nil, fmt.Errorf("%s: %w", SidecarPath(sink), err)
-	}
-	return &p, nil
-}
-
-// WriteSidecar records a downloaded file, computing its hash and size.
-func WriteSidecar(sink, name, url, description string) (*Product, error) {
-	fi, err := os.Stat(sink)
-	if err != nil {
-		return nil, err
-	}
-	hash, err := HashFile(sink)
-	if err != nil {
-		return nil, err
-	}
-	size := fi.Size()
-	p := &Product{
-		Name:         name,
-		Description:  description,
-		Timestamp:    Now(),
-		URL:          url,
-		Hash:         hash,
-		Size:         &size,
-		Sink:         sink,
-		Alternatives: []Alternative{},
-	}
-	b, err := json.MarshalIndent(p, "", "  ")
-	if err != nil {
-		return nil, err
-	}
-	return p, writeAtomic(SidecarPath(sink), b)
-}
-
-// RemoveSidecar deletes the provenance record for sink, if any.
-func RemoveSidecar(sink string) error {
-	err := os.Remove(SidecarPath(sink))
-	if err != nil && !os.IsNotExist(err) {
-		return err
-	}
-	return nil
-}
-
-// Verify checks that sink still hashes to what its sidecar recorded.
-//
-// The three outcomes are distinct and callers act differently on each:
-// verified (use it), unverifiable because no record exists (use it, the Python
-// behaviour for pre-lockfile files), and mismatched (evict and re-download).
-type Verdict int
-
-const (
-	// Verified means a sidecar exists and the hash matches.
-	Verified Verdict = iota
-	// Unrecorded means no sidecar exists, so nothing contradicts the file.
-	Unrecorded
-	// Mismatch means the file does not hash to its recorded value.
-	Mismatch
-	// Missing means the file itself is gone.
-	Missing
-)
-
-func (v Verdict) String() string {
-	switch v {
-	case Verified:
-		return "verified"
-	case Unrecorded:
-		return "unrecorded"
-	case Mismatch:
-		return "mismatch"
-	default:
-		return "missing"
-	}
-}
-
-// Usable reports whether a verdict permits using the cached file.
-func (v Verdict) Usable() bool { return v == Verified || v == Unrecorded }
-
-// Verify inspects sink against its sidecar.
-func Verify(sink string) (Verdict, error) {
-	if _, err := os.Stat(sink); err != nil {
-		if os.IsNotExist(err) {
-			return Missing, nil
-		}
-		return Missing, err
-	}
-	rec, err := ReadSidecar(sink)
-	if err != nil {
-		return Mismatch, err
-	}
-	if rec == nil || rec.Hash == "" {
-		return Unrecorded, nil
-	}
-	got, err := HashFile(sink)
-	if err != nil {
-		return Mismatch, err
-	}
-	if got != rec.Hash {
-		return Mismatch, nil
-	}
-	return Verified, nil
-}
-
-// ManifestName derives the canonical aggregate lockfile name, matching Python's
-// get_dependency_lockfile_name: "PRIDE_PPP_2025_015_0.1.0_lock.json".
-func ManifestName(pkg, task string, date time.Time, version string) string {
-	if version == "" {
-		version = "0.0.0-dev"
-	}
-	d := date.UTC()
-	return fmt.Sprintf("%s_%s_%04d_%03d_%s%s",
-		pkg, task, d.Year(), d.YearDay(), version, manifestSuffix)
-}
-
-// LoadManifest reads an aggregate lockfile. A missing file reports (nil, nil).
-func LoadManifest(path string) (*File, error) {
-	b, err := os.ReadFile(path)
-	if err != nil {
-		if os.IsNotExist(err) {
-			return nil, nil
-		}
-		return nil, err
-	}
-	var f File
-	if err := json.Unmarshal(b, &f); err != nil {
-		return nil, fmt.Errorf("%s: %w", path, err)
-	}
-	return &f, nil
-}
-
-// SaveManifest writes an aggregate lockfile.
-func SaveManifest(path string, f *File) error {
-	if f.Timestamp == "" {
-		f.Timestamp = Now()
-	}
-	if f.Products == nil {
-		f.Products = []Product{}
-	}
-	b, err := json.MarshalIndent(f, "", "  ")
-	if err != nil {
-		return err
-	}
-	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
-		return err
-	}
-	return writeAtomic(path, b)
-}
-
-// writeAtomic writes to a temporary file in the destination directory and
-// renames it into place, so a concurrent reader never sees a half-written
-// record. The Python writer uses write_text, which truncates first — a reader
-// arriving mid-write sees an empty or partial file and reports corruption.
-func writeAtomic(path string, b []byte) error {
-	dir := filepath.Dir(path)
-	tmp, err := os.CreateTemp(dir, "."+filepath.Base(path)+".*")
-	if err != nil {
-		return err
-	}
-	name := tmp.Name()
-	defer func() {
-		tmp.Close()
-		os.Remove(name) // no-op once the rename succeeded
-	}()
-	if _, err := tmp.Write(b); err != nil {
-		return err
-	}
-	if err := tmp.Sync(); err != nil {
-		return err
-	}
-	if err := tmp.Close(); err != nil {
-		return err
-	}
-	if err := os.Chmod(name, 0o644); err != nil {
-		return err
-	}
-	return os.Rename(name, path)
-}
-
-// IsSidecar reports whether name is a provenance record rather than a product.
-func IsSidecar(name string) bool {
-	return strings.HasSuffix(name, SidecarSuffix) ||
-		strings.HasSuffix(name, manifestSuffix) ||
-		strings.HasSuffix(name, ".lock")
 }

@@ -88,7 +88,9 @@ products:
       - format: PRODUCT
         version: "1"
         constraints:
-          LEN: "01D"
+          # One day for final and rapid orbits, two for ultra-rapid ones
+          # (a day observed and a day predicted). Upstream pins "01D".
+          LEN: "0[12]D"
           CNT: "ORB"
           FMT: "SP3"
         variant: default
@@ -103,7 +105,8 @@ products:
         version: "1"
         constraints:
           FMT: "CLK"
-          LEN: "01D"
+          # One day, or two for ultra-rapid clocks. Upstream pins "01D".
+          LEN: "0[12]D"
           CNT: "CLK"
         variant: default
 

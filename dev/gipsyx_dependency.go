@@ -113,7 +113,7 @@ func printResults(local *resolve.Result) {
 		} else {
 			found++
 		}
-		fmt.Fprintf(w, "  %s\t%s\t%s\n", product, it.Values["TTT"], path)
+		fmt.Fprintf(w, "  %s\t%s\t%s\n", product, it.Values()["TTT"], path)
 	}
 	w.Flush()
 	fmt.Printf("  %d of %d product(s) found in the cache\n", found, len(local.Items))
@@ -124,12 +124,22 @@ func printResolveResult(res *resolve.Result) {
 	fmt.Fprintln(w, "  STATUS\tPRODUCT\tBYTES\tFROM")
 	var bytes int64
 	for _, it := range res.Items {
-		from := it.URI
+		from := it.URI()
 		if it.Err != nil {
 			from = it.Err.Error()
 		}
-		bytes += it.Bytes
-		fmt.Fprintf(w, "  %s\t%s\t%d\t%s\n", it.Status, it.Requirement.Product, it.Bytes, from)
+		status := string(it.Status)
+		if it.Fetch != nil {
+			// What the download did: cached, downloaded or evicted, and
+			// whether the file was expanded.
+			status += " (" + string(it.Fetch.Status)
+			if it.Fetch.Decompressed {
+				status += ", expanded"
+			}
+			status += ")"
+		}
+		bytes += it.Bytes()
+		fmt.Fprintf(w, "  %s\t%s\t%d\t%s\n", status, it.Requirement.Product, it.Bytes(), from)
 	}
 	w.Flush()
 	fmt.Printf("  %d requirements, %.1f MB downloaded\n", len(res.Items), float64(bytes)/(1<<20))
