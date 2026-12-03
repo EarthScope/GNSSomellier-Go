@@ -107,9 +107,9 @@ func (q *Query) resolve(name string, values []string) (string, []string, bool) {
 	return field, codes, true
 }
 
-// Sources restricts the search to these centers, by ID. With none, every
+// FromHostSources restricts the search to these centers, by ID. With none, every
 // center that offers the product is asked.
-func (q Query) Sources(centers ...string) Query {
+func (q Query) FromHostSources(centers ...string) Query {
 	q.sources = slices.Clone(centers)
 	return q
 }

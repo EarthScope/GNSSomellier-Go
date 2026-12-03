@@ -30,7 +30,7 @@ func main() {
 		On(day).
 		Where("prodquality", "FINAL").
 		Where("analysiscenter", "COD").
-		Sources("CDDIS").
+		FromHostSources("CDDIS").
 		Search(context.Background())
 	if err != nil {
 		log.Fatal(err)
