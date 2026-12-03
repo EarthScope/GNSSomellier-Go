@@ -116,11 +116,26 @@ func TestStagedRewind(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.Write([]byte("whole"))
-	if _, err := st.Commit(5, "", rec); err != nil {
+	// The checksum is of the bytes after Rewind, so the digest kept while
+	// writing must start over too.
+	if _, err := st.Commit(5, sha([]byte("whole")), rec); err != nil {
 		t.Fatal(err)
 	}
 	if got, _ := os.ReadFile(dest); string(got) != "whole" {
 		t.Errorf("content = %q, want only what was written after Rewind", got)
+	}
+	if hash, size, ok := provenance.Recorded(dest); !ok || hash != sha([]byte("whole")) || size != 5 {
+		t.Errorf("Recorded = %q, %d, %v; want the digest and size of what was kept", hash, size, ok)
+	}
+}
+
+func TestRecordedWithoutSidecar(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "f")
+	if err := os.WriteFile(dest, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if hash, size, ok := provenance.Recorded(dest); ok || hash != "" || size != -1 {
+		t.Errorf("Recorded = %q, %d, %v; want nothing for a file with no sidecar", hash, size, ok)
 	}
 }
 

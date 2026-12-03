@@ -38,7 +38,7 @@ rank 0  Model          pkg/model/          catalog  query  specifications  templ
 
 - **`catalog.Catalog`**: the compiled specifications. Read-only and safe to share. `defaults.Catalog()` compiles the built-in ones once.
 - **`catalog.Sources`**: decoded but uncompiled spec files, filled with `AddTreeFS` and compiled with `catalog.Compile`.
-- **`catalog.Server`**: one endpoint a center declares, resolved and validated: an enumerated `Protocol` (`FTP`, `FTPS`, `HTTP`, `HTTPS`, `SFTP`, `S3`, `File`), `Host`, `Base`, credentials from the hostname URL, `Auth`, `MaxConns`. A plain value.
+- **`catalog.Server`**: one endpoint a center declares, resolved and validated: an enumerated `Protocol` (`FTP`, `FTPS`, `HTTP`, `HTTPS`, `SFTP`, `S3`, `File`), `Host`, `Base`, credentials from the hostname URL, `Auth`, `MaxConns`, `Unlisted`. A plain value.
 - **`catalog.Offering`**: one product variant served by one center from one server and directory.
 - **`query.Query`**: what to look for: product, date, versions, variants, `Where` filters, centers.
 - **`query.SearchTarget`**: one place a product may be. It carries the offering, a `Source` name, the server, the rendered directory, the filename pattern, the literal `Prefix`, the exact `Name` when there is one, and the bound values. `Key()` groups copies of one file.
@@ -106,8 +106,8 @@ func (r Resolution) Resolve(ctx, resolve.Options) (resolve.Result, error)
 func (r Resolution) ResolveRange(ctx, resolve.Options) ([]resolve.Result, error)
 
 // Errors
-var network.ErrNotFound, network.ErrServerDown, network.ErrTimeout, network.ErrStalled
-var search.ErrAbandoned
+var network.ErrNotFound, network.ErrDenied, network.ErrServerDown, network.ErrTimeout, network.ErrStalled
+var search.ErrAbandoned, search.ErrUnlistable
 var resolve.ErrNotLocal, resolve.ErrMissing, resolve.ErrUnreachable
 ```
 
@@ -124,7 +124,7 @@ outcomes, _, _ := q.Download(ctx)
 
 - A package's parent folder is its layer: `pkg/model`, `pkg/adapters`, `pkg/services`. `archtest` ranks by that folder, so a new package is placed by where it is put. Within a folder packages may import each other (in `pkg/model`: `catalog` and `query` use `specifications` and `template`).
 - No package under `pkg/model` imports `net`, `os/exec`, `os/signal` or `pkg/adapters/network`; `archtest` checks it.
-- `pkg/services/search` takes a `search.Lister` (List, Down, AnsweredSince). It came back once a fake was written: the search tests script one to check hedging, abandonment and down-skipping, which a `File` server cannot exercise because file servers keep no health record. `network.Manager` is the other implementation. `pkg/services/fetch` and `pkg/app` still take the concrete `*network.Manager`; fetch's tests run it against a `File` server in a temporary directory.
+- `pkg/services/search` takes a `search.Lister` (List, Stat, Down, AnsweredSince). It came back once a fake was written: the search tests script one to check hedging, abandonment and down-skipping, which a `File` server cannot exercise because file servers keep no health record. `network.Manager` is the other implementation. `pkg/services/fetch` and `pkg/app` still take the concrete `*network.Manager`; fetch's tests run it against a `File` server in a temporary directory.
 - `pkg/services/resolve` composes `query.Planner`, `search.Finder` and `fetch.Fetcher`, and holds no state of its own.
 - `pkg/services/fetch` imports `pkg/services/search` for `Result`, which is a public type with a public target, so a result built by hand can be fetched.
 - Nothing in `pkg/` imports from `internal/`, which holds only `archtest`. Sharing and keeping listings is an unexported part of `pkg/adapters/network` (`shared.go`); `pkg/services/fetch` keeps two callers off one file with a lock per destination, and relies on its own on-disk check to make the second one a cache hit.
@@ -134,7 +134,7 @@ outcomes, _, _ := q.Download(ctx)
 - **Coordination between processes.** Leases, per-date manifests and store publishing were removed on purpose and are to be handled elsewhere. Two processes resolving the same date may both download a file.
 - **A record of what satisfied a dependency.** Each resolve re-derives it from what is on disk; only per-file provenance is written.
 - **RINEX.** No remote center offers RINEX products yet, and stations and sessions have no named parameters.
-- **Direct fetch.** `SearchTarget.Name` gives the file's name when every field is bound (the file is that name, or that name plus a compression suffix), but nothing uses it yet: a search still lists the directory.
-- **Credentials.** A server is anonymous unless its hostname URL carries a user and password; `~/.netrc` is not read.
+- **Direct fetch.** `SearchTarget.Name` gives the file's name when every field is bound (the file is that name, or that name plus a compression suffix). Only a server declared `listing: false` uses it: the search asks for that name instead of listing. Every other server is still listed.
+- **Credentials.** FTP, FTPS and SFTP servers are anonymous unless their hostname URL carries a user and password. HTTPS requests without one are sent the netrc entry for the host they go to (`app.New` reads `$NETRC` or `~/.netrc`); there is no netrc for the other protocols, and no other credentials file.
 - **The Python client.** The fluent surface mirrors `ProductQuery`, but `Sources` takes center IDs only, and the JSON shapes the CLI prints are not fixed jointly.
 - **Tests.** Every package has tests that need no network; live checks against the real servers are the scripts in `dev/` ([ADR-0015](adr/0015-tests-need-no-network.md)).

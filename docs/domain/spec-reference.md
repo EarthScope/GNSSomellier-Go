@@ -189,10 +189,14 @@ servers:
 | `protocol` | `ftp`, `ftps`, `http`, `https`, `sftp`, `s3` or `file`. May be omitted when the hostname has a scheme. When both are given the protocol wins, but they must agree, except that `ftps` may use an `ftp://` hostname (explicit TLS). |
 | `auth_required` | The server refuses anonymous access. An `s3` server is read anonymously unless this is `true`. |
 | `max_connections` | Most connections held open to the server at once. Absent or `0` means the default, 4; negative is an error. |
+| `listing` | `false` for a server that cannot list its directories. A search asks it for the file by exact name: the template's name, then with `.gz`, `.Z`, `.bz2` and `.zip`. A filename the query leaves open fails there with `search.ErrUnlistable`. Absent means `true`; no built-in server sets it. |
 | `description` | Free text. |
 
-**Credentials** come only from the hostname URL, as GFZ's anonymous SFTP
-login above shows. `~/.netrc` is not read.
+**Credentials** for FTP, FTPS and SFTP come only from the hostname URL, as
+GFZ's anonymous SFTP login above shows. HTTPS requests also use the hostname
+URL's credentials when it has them; otherwise each is sent the netrc entry
+(`$NETRC`, else `~/.netrc`) for the host it goes to, including a host it is
+redirected to. Plain HTTP requests never are.
 
 An S3-compatible bucket outside AWS is declared with its endpoint in the
 hostname's query, as COD's is:

@@ -427,24 +427,50 @@ servers:
 | `protocol` | see meaning | `ftp`, `ftps`, `sftp`, `http`, `https`, `s3` or `file`. It may be left out when the hostname has a scheme; one of the two must give the protocol. When both are given they must agree, except that `ftps` may be written with an `ftp://` hostname, as CDDIS is. |
 | `auth_required` | no | `true` when the server refuses anonymous access. Only `s3` servers use it: a bucket is read anonymously unless this is `true`, in which case the S3 client takes credentials from its provider's default chain. Other protocols ignore it. |
 | `max_connections` | no | The most connections held open to the server at once. Absent or `0` means the default, 4. A negative number is an error. |
+| `listing` | no | `false` for a server that cannot list its directories, such as an HTTP API with no index pages. A search then asks it for the file by exact name (a `HEAD` request over HTTP): the template's name, then that name with `.gz`, `.Z`, `.bz2` and `.zip` in turn; the first that exists is the match. A file whose name the query leaves open cannot be looked for there and fails with `search.ErrUnlistable`. Absent means `true`. No built-in server sets it. |
 | `description` | no | Free text. |
 
 ### Authentication
 
-For `ftp`, `ftps`, `sftp`, `http` and `https` servers, credentials come only
-from the `hostname` URL. When the hostname carries no user name, FTP, FTPS and
-SFTP servers are logged in to as `anonymous`, and HTTP requests carry no
-credentials. GFZ's SFTP server writes its anonymous login into the URL (`%40`
-is an encoded `@`):
+For `ftp`, `ftps` and `sftp` servers, credentials come only from the
+`hostname` URL. When the hostname carries no user name they are logged in to
+as `anonymous`. GFZ's SFTP server writes its anonymous login into the URL
+(`%40` is an encoded `@`):
 
 ```yaml
     hostname: "sftp://anonymous:anonymous%40isdc-data.gfz.de@isdc-data.gfz.de"
     protocol: sftp
 ```
 
-No `~/.netrc` file is read. CDDIS is declared as FTPS (explicit TLS) with no
-user name, so it is logged in to anonymously. For `s3` servers, see
-`auth_required` above.
+For `https` servers, a user and password in the `hostname` URL win. Any other
+HTTPS request is sent the credential that `network.Options.Credentials` gives
+for the host it goes to, named without its port. This includes hosts a server
+redirects to, and a cookie jar keeps the session cookie they set. A token is
+sent as `Authorization: Bearer`; otherwise the user and password are sent as
+basic authentication. Plain `http` requests are never sent a looked-up
+credential.
+
+`app.New` fills `Options.Credentials` from `network.DefaultNetrc()` when it is
+nil: the file `$NETRC` names, otherwise `~/.netrc`. A missing file means no
+credentials; a malformed one makes `app.New` fail. `network.Netrc(path)` reads
+another file and `network.Static(map)` takes a map. A `default` entry in the
+file is sent to every HTTPS host that has no `machine` entry of its own.
+
+This is how NASA Earthdata sign-in works. The archive redirects to
+`urs.earthdata.nasa.gov`, which is sent its own entry:
+
+```
+machine urs.earthdata.nasa.gov login <user> password <password>
+```
+
+The archive itself is never sent that credential. A refusal (HTTP 401 or 403,
+or a redirect to another host that answers with a web page, which is a
+sign-in form) fails with `network.ErrDenied` and is not retried.
+
+CDDIS is declared as FTPS (explicit TLS) with no user name, so it is logged in
+to anonymously. No CDDIS HTTPS server is declared: without a netrc entry its
+copies would fail with `ErrDenied` and turn "missing" results into
+"unreachable". For `s3` servers, see `auth_required` above.
 
 ### S3 servers
 

@@ -95,13 +95,17 @@ Notes on reading the table:
   are reached over FTPS.
 - **Credentials.** FTP, FTPS and SFTP servers are logged into anonymously
   unless the `hostname` URL carries a user and password, as GFZ's does
-  (`anonymous`, with an email-style password). An HTTP or HTTPS server is
-  sent a user and password only when its `hostname` URL carries them. An
-  `s3` server is read anonymously unless it sets `auth_required: true`, in
-  which case the S3 client's default credential chain is used. The `s3`
-  reader is the only one that acts on `auth_required`; for the other
-  protocols the flag is recorded in the catalog and nothing more. There is
-  no separate credentials file.
+  (`anonymous`, with an email-style password). An HTTPS server is sent the
+  user and password its `hostname` URL carries. Without them, each HTTPS
+  request is sent the netrc entry (`$NETRC`, else `~/.netrc`) for the host it
+  goes to, including a host it is redirected to; plain HTTP requests never
+  are. An `s3` server is read anonymously unless it sets
+  `auth_required: true`, in which case the S3 client's default credential
+  chain is used. The `s3` reader is the only one that acts on
+  `auth_required`; for the other protocols the flag is recorded in the
+  catalog and nothing more. A refusal fails with `network.ErrDenied`.
+- **Listing.** Every built-in server can list its directories. A server
+  declared `listing: false` is asked for each file by exact name instead.
 - **Switched-off offerings.** An offering with `available: false` stays in the
   config file but is left out of the catalog, so it is never searched. There
   are four: `cddis_leap_seconds` (LEAP_SEC at CDDIS), `gfz_bia` (BIA at GFZ),
@@ -266,7 +270,10 @@ NASA's archive for space geodesy data. It hosts products from the IGS
 combination and from many analysis centers
 (`AAA` = IGS, GBM, WUM, WMC, COD, GFZ, ESA, JPL, GRG, SHA, CAS, EMR, TUG for
 final and rapid orbits). Reached over FTPS (explicit TLS) with an anonymous
-login.
+login. CDDIS also serves HTTPS behind a NASA Earthdata sign-in, which the
+network layer can use with a netrc entry for `urs.earthdata.nasa.gov`, but no
+HTTPS server is declared for it: without that entry its copies would fail with
+`network.ErrDenied` and turn "missing" results into "unreachable".
 
 Beyond final and rapid products it offers the IGS real-time combination
 archived daily (`TTT=RTS`: orbits, clocks, biases) and ultra-rapid orbits,

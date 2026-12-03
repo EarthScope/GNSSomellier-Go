@@ -27,6 +27,11 @@ Package `network` reads files and directory listings from GNSS (Global Navigatio
 | `type Entry` | One item in a directory listing: `Name`, `Size`, `IsDir`, `ModTime`. |
 | `type Rewinder` | A transfer destination that can be reset to empty (`io.Writer` plus `Rewind() error`). |
 | `type ServerStats` | A snapshot of one server's activity: dials, listings, retries, stalls, time spent waiting for the limit, bytes transferred, and whether it is down. |
+| `type Credential` | A login for one host: `User` and `Password`, sent as basic authentication, or `Token`, sent as `Authorization: Bearer`. `Token` wins. |
+| `type Credentials func(host string) (Credential, bool)` | Finds the login for a host, named without its port. Consulted for every HTTPS request that carries no `Authorization` header, including requests to hosts a server redirects to. Credentials in a server's hostname URL win; plain HTTP requests are never given one. |
+| `func Static(m map[string]Credential) Credentials` | Credentials that answer from a map keyed by host. |
+| `func Netrc(path string) (Credentials, error)` | Reads a netrc file: `machine` entries, and a `default` entry for every other host. |
+| `func DefaultNetrc() (Credentials, error)` | Reads `$NETRC`, else `~/.netrc`. With no such file it returns nil and no error. |
 
 ### Options
 
@@ -41,12 +46,14 @@ The zero value of any field selects its default. Connection limits are not here:
 | `TransferAttempts` | 2 | Total tries per transfer, including the first. |
 | `BackoffBase`, `BackoffMax` | 500ms, 10s | Shape exponential backoff between attempts. |
 | `HealthFile` | `""` | Where servers that failed to answer are remembered between runs. Empty keeps the record in memory for this Manager only. |
+| `Credentials` | nil | Logins for HTTPS hosts, such as NASA Earthdata's sign-in host. Nil sends none beyond what server specs carry. `app.New` fills it from `DefaultNetrc` when it is nil. |
 
 ### Errors
 
 | Name | Description |
 |---|---|
 | `ErrNotFound` | A path the server says does not exist. Never retried. |
+| `ErrDenied` | A server that refused the credentials it was given, or asked for some: HTTP 401 or 403, FTP 530 on login, an SSH login refused, an SFTP or S3 permission error, or a redirect to another host that answers with a web page (a sign-in form). Never retried, and not held against the server's health. |
 | `ErrUnsupported` | A protocol with no backend. |
 | `ErrServerDown` | A server that is being skipped because it failed to answer, in a recent run or repeatedly in this one. |
 | `ErrClosed` | Use of a Manager after `Close`. |
@@ -67,11 +74,12 @@ Package `provenance` keeps the files in local storage trustworthy. It decides wh
 | `type State` | What `Check` found at a path: `Absent` (no file), `Kept` (there and usable) or `Evicted` (could not be trusted, and removed). |
 | `func Stage(dest string) (*Staged, error)` | Starts a file that will be committed to `dest`, creating `dest`'s directory if needed. |
 | `type Staged` | A file being written beside its destination. Nothing is visible at the destination until `Commit` succeeds. |
-| `(*Staged) Write(p []byte) (int, error)` | Appends to the staged file. |
-| `(*Staged) Rewind() error` | Empties the staged file, so a retried transfer starts over. |
-| `(*Staged) Commit(size int64, checksum string, rec Record) (int64, error)` | Verifies the staged file, renames it to its destination and records `rec` in its sidecar. |
+| `(*Staged) Write(p []byte) (int, error)` | Appends to the staged file and adds the bytes to its hash. |
+| `(*Staged) Rewind() error` | Empties the staged file and resets its hash, so a retried transfer starts over. |
+| `(*Staged) Commit(size int64, checksum string, rec Record) (int64, error)` | Verifies the staged file, renames it to its destination and records `rec` in its sidecar. The hash comes from the bytes as they were written; the file is not read again. |
 | `(*Staged) Discard()` | Removes the staged file. Safe to defer; after a successful `Commit` there is nothing left to remove. |
 | `func Expand(archive, plain string, rec Record) error` | Gunzips `archive` into `plain`, records `rec` beside `plain`, and removes the archive and its sidecar. The expansion is staged. |
 | `type Record` | What a sidecar says about where a file came from: `Product` and `URL`. |
 | `func IsSidecar(name string) bool` | Reports whether `name` is a provenance record rather than a product. |
+| `func Recorded(path string) (hash string, size int64, ok bool)` | The hash (`"sha256:<hex>"`) and size the sidecar beside `path` records, without reading the file. `ok` is false with no sidecar or no hash in it; `size` is -1 when it records none. |
 | `const SidecarSuffix = "_prov.json"` | Appended to a file's name to name its sidecar. |

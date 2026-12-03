@@ -219,7 +219,8 @@ One `Manager` is shared by everything in a program that talks to a server. It ke
 | Abstraction | Source file | Responsibility |
 |---|---|---|
 | `Manager` | `manager.go` | `List`, `Stat`, `Fetch`, `Down`, `AnsweredSince`, `Stats`, `Close` |
-| `Options` | `network.go` | Timeouts (`DialTimeout`, `MetaTimeout`, `StallTimeout`), attempts, backoff, and `HealthFile` |
+| `Options` | `network.go` | Timeouts (`DialTimeout`, `MetaTimeout`, `StallTimeout`), attempts, backoff, `HealthFile`, and `Credentials` |
+| `Credential`, `Credentials` | `credentials.go` | Logins for HTTPS hosts, keyed by host without port. `Netrc(path)`, `DefaultNetrc()` (`$NETRC`, else `~/.netrc`) and `Static(map)` build them |
 | `Entry` | `network.go` | One item in a directory listing: `Name`, `Size`, `IsDir`, `ModTime` |
 | `Rewinder` | `network.go` | A download destination that can be reset to empty, which is what allows a failed transfer to be retried |
 | `ServerStats` | `manager.go` | A snapshot of one server's activity: dials, listings, retries, stalls, wait time, bytes |
@@ -228,9 +229,11 @@ One `Manager` is shared by everything in a program that talks to a server. It ke
 | `connPool` (unexported) | `pool.go` | The connections FTP and SFTP hold; HTTP and S3 leave pooling to their client libraries |
 | `health` (unexported) | `health.go` | Which servers failed to answer, within a run and, when `Options.HealthFile` is set, between runs |
 
-Errors: `ErrNotFound`, `ErrUnsupported`, `ErrServerDown`, `ErrClosed`, `ErrTimeout`, `ErrStalled`.
+Errors: `ErrNotFound`, `ErrDenied`, `ErrUnsupported`, `ErrServerDown`, `ErrClosed`, `ErrTimeout`, `ErrStalled`.
 
-Everything about talking to a server lives here: connection limits, retries, sharing and keeping listings, and health. A server that repeatedly fails to answer is marked down and its operations fail at once with `ErrServerDown`; a timeout is not retried (`docs/adr/0010-server-health-and-retries.md`).
+Everything about talking to a server lives here: connection limits, retries, sharing and keeping listings, and health. A server that repeatedly fails to answer is marked down and its operations fail at once with `ErrServerDown`; a timeout is not retried (`docs/adr/0010-server-health-and-retries.md`). "Not found" and a refusal (`ErrDenied`) are never retried and say nothing against the server's health.
+
+Each `Manager` has its own HTTP client with a cookie jar. Every HTTPS request that carries no `Authorization` header is sent the credential `Options.Credentials` gives for the host it goes to, including a host it is redirected to; this is how NASA Earthdata sign-in works. Credentials in a server's hostname URL win, and plain HTTP requests are never sent one. A redirect to another host that answers with a web page is a sign-in form, and is reported as `ErrDenied` rather than read as a listing or saved. FTP, FTPS and SFTP log in only with the hostname URL's credentials, or anonymously; S3 uses its client's default chain.
 
 ### `pkg/adapters/provenance`
 
@@ -238,11 +241,12 @@ Keeps the files in local storage trustworthy. It is the only way a new file gets
 
 | Abstraction | Responsibility |
 |---|---|
-| `Stage(dest)`, `Staged` | A file written beside its destination. `Commit(size, checksum, rec)` verifies it, renames it into place and writes its sidecar; `Rewind` empties it for a retry; `Discard` removes it |
+| `Stage(dest)`, `Staged` | A file written beside its destination. Bytes are hashed as they are written, so `Commit(size, checksum, rec)` verifies it, renames it into place and writes its sidecar without reading it again; `Rewind` empties it and resets the hash for a retry; `Discard` removes it |
 | `Check(path, checksum)`, `State` | Decides whether a file already there may be used: `Absent`, `Kept` or `Evicted` |
 | `Expand(archive, plain, rec)` | Gunzips an archive into its plain file, staged, then removes the archive |
 | `Record` | What a sidecar says about a file: `Product` and `URL` |
 | `SidecarSuffix`, `IsSidecar` | The sidecar is `<file>_prov.json`; `IsSidecar` tells a provenance record from a product |
+| `Recorded(path)` | The hash and size a sidecar records, without reading the file |
 
 A sidecar is a small JSON file written beside each product that records where the file came from and its hash. A file with no sidecar is usable; a file that contradicts its sidecar, or the checksum its center declares, is removed.
 
@@ -269,7 +273,7 @@ An adapter owns its outside system completely and exposes only plain values. The
 | Abstraction | Package | Responsibility |
 |---|---|---|
 | `Finder` | `pkg/services/search` | `Find(ctx, targets, prefs, greedy)`: list the planned directories, match filenames, rank the results |
-| `Lister` | `pkg/services/search` | What a `Finder` needs from the network: `List`, `Down`, `AnsweredSince`. `network.Manager` satisfies it |
+| `Lister` | `pkg/services/search` | What a `Finder` needs from the network: `List`, `Stat`, `Down`, `AnsweredSince`. `network.Manager` satisfies it. `Stat` is used for a server declared `listing: false`, which is asked for the file by exact name |
 | `Result` | `pkg/services/search` | One file found: its `Target`, `Product`, `Source`, `Server`, `Dir`, `Filename`, `Size`, `Values`, `Checksum` |
 | `Report` | `pkg/services/search` | `Results`, `Failures` and `Listed`; `Absent()` tells "nothing there" from "could not tell" |
 | `Preference`, `Rank` | `pkg/services/search` | Rank by a field without excluding. The order is: local files first, then each preference, then protocol, then source and filename |
@@ -279,7 +283,7 @@ An adapter owns its outside system completely and exposes only plain values. The
 | `Result`, `Item`, `Status` | `pkg/services/resolve` | One `Item` per requirement: `Local`, `Fetched`, `Remote`, `Missing`, `Unreachable` or `Failed` |
 | `Choice`, `Family`, `Member`, `Bundle` | `pkg/services/resolve` | `Choose` groups a bundle's candidates into families and ranks them, without I/O |
 
-Errors: `search.ErrAbandoned`; `resolve.ErrNotLocal`, `resolve.ErrMissing`, `resolve.ErrUnreachable`.
+Errors: `search.ErrAbandoned`, `search.ErrUnlistable`; `resolve.ErrNotLocal`, `resolve.ErrMissing`, `resolve.ErrUnreachable`.
 
 ### Data Flow
 

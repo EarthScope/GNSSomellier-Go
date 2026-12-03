@@ -55,10 +55,12 @@ import (
 	"errors"
 	"fmt"
 	"maps"
+	"os"
 	"slices"
 	"strings"
 	"time"
 
+	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/provenance"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/specifications"
@@ -117,6 +119,13 @@ type Item struct {
 	// Path is the file in local storage, set when Status is Local or
 	// Fetched.
 	Path string
+	// Hash is the digest of the file at Path, "sha256:<hex>", as its
+	// provenance sidecar records it. It is "" when there is no Path or no
+	// sidecar; the file is not read to compute one.
+	Hash string
+	// Size is the size of the file at Path in bytes, or -1 when there is no
+	// Path.
+	Size int64
 	// Err explains a Missing, Unreachable or Failed item.
 	Err error
 }
@@ -355,10 +364,31 @@ func (r *Resolver) resolve(ctx context.Context, b *binding, date time.Time, o Op
 		})
 	}
 	_ = g.Wait()
+	for i := range res.Items {
+		res.Items[i].describeFile()
+	}
 	if ctx.Err() != nil {
 		return res, context.Cause(ctx)
 	}
 	return res, res.Err()
+}
+
+// describeFile fills in Hash and Size from the file at Path and its sidecar.
+func (it *Item) describeFile() {
+	it.Hash, it.Size = "", -1
+	if it.Path == "" {
+		return
+	}
+	info, err := os.Stat(it.Path)
+	if err != nil {
+		return
+	}
+	it.Size = info.Size()
+	// A sidecar whose size disagrees with the file is from before the file
+	// was replaced, so its hash is not the file's.
+	if hash, size, ok := provenance.Recorded(it.Path); ok && (size < 0 || size == it.Size) {
+		it.Hash = hash
+	}
 }
 
 // resolveRequirement finds, and unless told otherwise fetches, one requirement.

@@ -16,7 +16,9 @@ b6f7be8.
 - Every package under `pkg/` has tests, and no test needs a network. Where a
   package talks to the outside world, a stand-in replaces it:
   - `search` gets a scripted `search.Lister`;
-  - `fetch` gets a temporary directory served as a `file` server.
+  - `fetch` gets a temporary directory served as a `file` server;
+  - `network` gets local `httptest` servers for HTTP index-page parsing,
+    retries, refusals, Earthdata-style sign-in redirects and netrc reading.
 - Tests that depend on time run under `testing/synctest`, so they check exact
   durations without waiting. Tests that start goroutines check with `goleak`
   that none is left running.
@@ -36,5 +38,6 @@ b6f7be8.
   someone to rerun a script.
 - The frozen golden data in `pkg/model/catalog/testdata` still is not edited to
   make a test pass.
-- What the real servers do (listing formats, throttling) is only checked by
-  hand, through the `dev/` scripts and the live network tests.
+- What the real servers do (throttling, and listing formats beyond the HTTP
+  index pages the `network` tests copy) is only checked by hand, through the
+  `dev/` scripts and the live network tests.

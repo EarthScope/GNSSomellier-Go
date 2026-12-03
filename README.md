@@ -191,9 +191,14 @@ reports them. The *Center* column is the ID that `FromHostSources` takes. See
 | **WUM** | [Wuhan University GNSS Research Center](http://www.igs.gnsswhu.cn/) | `igs.gnsswhu.cn` | FTP |
 
 > **Authentication:** FTP, FTPS and SFTP servers are logged into as user
-> `anonymous`, and HTTPS requests carry no credentials, unless the server's
-> `hostname` URL in the center's YAML file carries a user and password (GFZ's
-> SFTP URL does). `~/.netrc` is not read.
+> `anonymous` unless the server's `hostname` URL in the center's YAML file
+> carries a user and password (GFZ's SFTP URL does). HTTPS requests use the
+> hostname URL's user and password when it has them; otherwise each request
+> is sent the `~/.netrc` entry (or `$NETRC`'s) for the host it goes to,
+> including hosts a server redirects to. That is how a NASA Earthdata sign-in
+> works: `urs.earthdata.nasa.gov` gets its own entry. Plain HTTP requests are
+> never sent a netrc entry. A server that refuses access fails with
+> `network.ErrDenied`, which is not retried.
 >
 > **COD:** CODE's products are read from an S3-compatible bucket, anonymously.
 > S3 is a protocol for reading from a center; the local cache is always a
