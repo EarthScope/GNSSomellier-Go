@@ -11,7 +11,7 @@ whose function lives in Go (see [Computed parameter values](#computed-parameter-
 
 The built-in specs are embedded in the compiled program (`specs.FS` in
 `pkg/defaults/specs/embed.go`), so nothing has to be on disk at run time. Most
-files are a vendored copy of the Python project's spec data; the files with
+files are a vendored copy of the upstream `gpm-specs` spec data; the files with
 `gipsyx` in their name, the `query/` folder and the `dependencies/` folder
 belong to this module.
 
@@ -118,8 +118,7 @@ func main() {
 (a parameter, a product, a center `id`, a layout `name`) is a compile error,
 so an added tree extends the built-in specs and cannot redefine them.
 
-There is no user configuration file. Everything else is set in code, through
-`app.Options`.
+Everything else is set in code, through `app.Options`.
 
 ---
 
@@ -225,8 +224,7 @@ The names shipped are:
 The data center a file is downloaded from (`CDDIS`, `BKG`, …) is not a
 parameter and has no readable name. It is the `id` of a center file.
 
-This folder is specific to this module. The Python project's `query_config.yaml`,
-with its axis definitions and per-product query profiles, is not used.
+This folder is specific to this module.
 
 ---
 
@@ -575,11 +573,8 @@ A product that no collection lists has nowhere to be stored, so it can be
 searched for but not downloaded. `OROGRAPHY_1X1`, `OROGRAPHY_5X5`, `SINEX` and
 `TROP` are in that position in the built-in specs.
 
-The `lockfiles` collection is carried over from the vendored file and has no
-items. This module writes no lockfiles. It records where each file came from
+The `lockfiles` collection has no items. Where each file came from is recorded
 in a `<file>_prov.json` file next to the product.
-
-### Cloud storage
 
 The local cache is a directory on the local filesystem. `app.New` rejects a
 `BaseDir` that contains `://`, so an S3 or other object-store URI cannot be
@@ -671,9 +666,9 @@ A constraint with one value and one with a list:
     constraints: {TTT: [RTS, ULT]}   # pride-pppar-realtime.yaml
 ```
 
-Decoding is strict here too. The Python project's dependency files carry a key
-this module does not implement, `refresh_on_force`; a file that has it fails
-to load instead of resolving differently from what its author wrote.
+Decoding is strict here too. An unknown key, such as `refresh_on_force`, makes
+the file fail to load instead of resolving differently from what its author
+wrote.
 
 The built-in dependencies are added by `defaults.App` and resolved by name:
 `a.Dependency("gipsyx-final").On(day).Resolve(ctx, resolve.Options{})`. A

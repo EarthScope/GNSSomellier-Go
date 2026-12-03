@@ -5,8 +5,7 @@
 
 ## Context
 
-The archives are public, and nothing is uploaded to them. The Python client
-did not verify SFTP host keys either.
+The archives are public, and nothing is uploaded to them.
 
 ## Decision
 

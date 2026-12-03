@@ -5,7 +5,7 @@
 
 ## Context
 
-The Python client streamed downloads straight to their destination, so an
+Downloads used to stream straight to their destination, so an
 interrupted transfer left a truncated file that later runs trusted as a
 satisfied product. Decompression in place had the same risk. The rules for
 trusting a file were spread between fetch and provenance.

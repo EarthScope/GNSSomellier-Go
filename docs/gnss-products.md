@@ -436,8 +436,7 @@ Things to know about the cache:
   collection. They can be searched for on the centers, but a download fails
   with `no layout stores <product> locally`. Add a cache spec that lists
   them to store them.
-- **The cache is a local directory.** There are no dependency lockfiles and
-  no cloud-hosted cache. The built-in layout declares a `lockfiles`
+- **The cache is a local directory.** The built-in layout declares a `lockfiles`
   collection (`dependency_lockfiles`), but it lists no products and nothing
   is written there.
 

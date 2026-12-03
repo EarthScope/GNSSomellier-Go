@@ -6,8 +6,7 @@ Automated retrieval and management of [IGS](https://igs.org/) analysis center
 products for Precise Point Positioning (PPP). Provides a Go library for
 product discovery, dependency resolution, and download across 16 configured
 analysis and data centers, plus runnable example programs (`examples/`) for
-common workflows. A Go port of the core library of
-[GNSSommelier](https://github.com/EarthScope/GNSSommelier).
+common workflows.
 
 ## Contents
 
@@ -42,8 +41,8 @@ and writes a provenance record beside each file saying where it came from.
 
 Resolving is idempotent. Every product is looked for in the cache directory
 first, so resolving a date that is already complete lists local directories
-and contacts no server. There are no lock files or manifests: the files on
-disk are the record of what has been done.
+and contacts no server. The files on disk are the record of what has been
+done.
 
 ## Packages
 
@@ -99,14 +98,6 @@ built query can be kept and reused.
 `pkg/model` holds the domain and does no network I/O. `pkg/adapters` is the
 only place that talks to a server. `pkg/services` orchestrates the two. Each
 of these packages is usable without `App`.
-
-### What is not ported
-
-The Python project's `gpm-cli` command-line tool and its `pride-ppp`
-processing package have no counterpart here. The built-in `pride-pppar*`
-dependencies fetch the products a PRIDE-PPPAR run needs; running `pdp3` is
-left to the caller. There is no user configuration file: an `App` is
-configured with `app.Options` in code.
 
 ## Documentation
 
@@ -415,6 +406,4 @@ extensions are:
 
 ## License
 
-This repository has no `LICENSE` file yet. The Python project it is ported
-from, [GNSSommelier](https://github.com/EarthScope/GNSSommelier), is licensed
-under Apache-2.0.
+This repository has no `LICENSE` file yet.

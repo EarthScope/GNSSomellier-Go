@@ -575,9 +575,8 @@ containers that mount the same volume, for example. The first task ("fetch") mak
 the dependency complete in the directory. The second ("use") opens its own
 `App` on the same directory and resolves the same dependency with
 `resolve.Options{LocalOnly: true}`, which looks only in the cache. Nothing is
-passed between the two except the dependency's name and the date: there is no
-lockfile or manifest for the dependency, and the files in the directory are the
-whole record of what has been done. (Each downloaded file does get a small
+passed between the two except the dependency's name and the date, and the
+files in the directory are the whole record of what has been done. (Each downloaded file does get a small
 sidecar beside it, `<file>_prov.json`, which records where it came from and is
 used to check the file before it is reused.)
 

@@ -10,9 +10,8 @@ and writes a provenance record beside each file. Dependencies for PRIDE-PPPAR
 and for the GipsyX software of NASA's Jet Propulsion Laboratory (JPL) are
 built in.
 
-The module is a library. It has no command-line tool and it does not run any
-processing software: it supplies the files, and the engine that uses them is
-yours to run.
+The module is a library. It supplies the files, and the processing engine
+that uses them is yours to run.
 
 ---
 
@@ -178,8 +177,7 @@ are stored](#where-files-are-stored) for the layout of the local directory.
 ## If you are resolving products for PRIDE-PPPAR
 
 This module finds and downloads the products a
-[PRIDE-PPPAR](https://github.com/PrideLab/PRIDE-PPPAR) run needs. It does not
-write a PRIDE configuration file, run `pdp3` or read its output.
+[PRIDE-PPPAR](https://github.com/PrideLab/PRIDE-PPPAR) run needs.
 
 Three PRIDE-PPPAR dependencies are built in. They are YAML files in
 `pkg/defaults/specs/dependencies`, and `defaults.App` adds them under their
@@ -534,8 +532,8 @@ that does not match the checksum its center declares, is removed and
 downloaded again. A file with no record is used as it is, unless it fails a
 checksum its center declares.
 
-The module writes no lockfiles and no manifests. The directory itself is the
-only state, apart from the optional health file described above.
+The directory itself is the only state, apart from the optional health file
+described above.
 
 ---
 

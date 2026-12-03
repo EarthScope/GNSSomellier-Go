@@ -9,9 +9,7 @@
 - Network access to the Go module proxy (or a populated module cache) the
   first time you build, to download the dependencies listed in `go.mod`.
 
-Nothing else is needed. The module is a library: there is no command-line
-tool to install, no user config file, and no external binary to put on
-`$PATH`. The YAML specifications for products, centers, formats and the local
+Nothing else is needed. The module is a library. The YAML specifications for products, centers, formats and the local
 cache layout are in `pkg/defaults/specs/` and are embedded in any program
 that imports `pkg/defaults`, so there are no data files to install either.
 

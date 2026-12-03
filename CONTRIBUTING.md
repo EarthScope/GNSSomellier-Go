@@ -121,8 +121,8 @@ lists every key.
 
 #### Vendored files and local files
 
-Most of the built-in files are a vendored copy of `gpm-specs`, the spec data
-of the Python packages. The rest are this module's own:
+Most of the built-in files are a vendored copy of the upstream `gpm-specs`
+spec data. The rest are this module's own:
 
 | Files | Origin |
 |---|---|
@@ -789,8 +789,7 @@ How the file is used:
   every coherence parameter, such as the same center, solution type and
   campaign. A bundle resolves whole, to the best-ranked family that has every
   required member, or not at all.
-- Keys the Python packages use but this module does not implement, such as
-  `refresh_on_force`, are load errors.
+- Unknown keys, such as `refresh_on_force`, are load errors.
 
 A file in `pkg/defaults/specs/dependencies/` is built in: `defaults.App` adds
 it, and `a.Dependency("my-processor")` finds it by name. A file kept anywhere
@@ -842,8 +841,8 @@ func main() {
 
 Without `DryRun`, the same call downloads what is missing into the cache
 directory, and `res.Path("ORBIT")` returns where a product's file is.
-There are no lockfiles: resolving again finds the files already in the cache
-directory and asks no server for them.
+Resolving again finds the files already in the cache directory and asks no
+server for them.
 
 ---
 

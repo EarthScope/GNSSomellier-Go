@@ -89,7 +89,3 @@ Package `resolve` makes a dependency complete for a date: it finds every product
 | `Missing` | `"missing"` | No source has the file (`ErrMissing`), or it is not in local storage and the resolution was `LocalOnly` (`ErrNotLocal`). |
 | `Unreachable` | `"unreachable"` | It was not found and some sources could not be asked. |
 | `Failed` | `"failed"` | The requirement could not be bound to the catalog, searched for, or downloaded; `Err` says which. |
-
-## PRIDE-PPPAR processing
-
-The Python project documents a `pride-ppp` package here, which runs the PRIDE-PPPAR precise point positioning software on RINEX (Receiver Independent Exchange Format) observation files. This module has no such package. What it has for PRIDE-PPPAR is data: the built-in dependencies `pride-pppar`, `pride-pppar-final` and `pride-pppar-realtime` in `pkg/defaults/specs/dependencies`, which `resolve` makes complete like any other dependency.
