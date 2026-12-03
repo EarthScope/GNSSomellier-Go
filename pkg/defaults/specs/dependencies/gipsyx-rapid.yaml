@@ -1,0 +1,22 @@
+# GipsyX RAP products for one day, from JPL's GNSS product tree.
+name: gipsyx-rapid
+description: JPL GipsyX RAP products (Rapid) for one day.
+package: GIPSYX
+task: PPP
+
+dependencies:
+  - spec: JPL_GNSS_META
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_EO
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_PCM
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_POS
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_TDP
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_WLPB
+    constraints: {TTT: RAP}
+  - spec: JPL_GNSS_DONE
+    constraints:
+      TTT: RAP

@@ -8,9 +8,9 @@ import (
 	"slices"
 	"time"
 
-	"github.com/EarthScope/GNSSomellier-Go/pkg/fetch"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/query"
-	"github.com/EarthScope/GNSSomellier-Go/pkg/search"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/fetch"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/services/search"
 )
 
 // Query is a fluent builder for a product search. Start one with App.Query,
@@ -20,7 +20,7 @@ import (
 // receiver unchanged, so a partly built query can be kept and reused.
 //
 //	orbits := a.Query().ForProduct("ORBIT").Prefer("TTT", "FIN", "RAP", "ULT")
-//	monday, err := orbits.On(query.Date(mon)).Search(ctx)
+//	monday, err := orbits.On(mon).Search(ctx)
 //	week, err := orbits.OnRange(mon, sun).Search(ctx)
 type Query struct {
 	app *App
@@ -46,28 +46,9 @@ func (q Query) ForProduct(id string) Query {
 	return q
 }
 
-// On sets what the query is on, by named parameter only: the processing date
-// with query.Date, the solution quality with query.Quality. A bare value is
-// not accepted, so a call always says what each value means. Calls combine,
-// and a later one replaces an earlier one for the same parameter.
-//
-//	.On(query.Date(day)).On(query.Quality("FINAL"))
-func (q Query) On(params ...query.Param) Query {
-	for _, p := range params {
-		switch p := p.(type) {
-		case query.Date:
-			q.start, q.end = p.Time(), p.Time()
-		case query.Quality:
-			code, err := p.Code()
-			if err != nil {
-				if q.err == nil {
-					q.err = err
-				}
-				continue
-			}
-			q = q.Where(query.QualityField, code)
-		}
-	}
+// On sets the processing date.
+func (q Query) On(date time.Time) Query {
+	q.start, q.end = date, date
 	return q
 }
 
@@ -86,19 +67,44 @@ func (q Query) Step(d time.Duration) Query {
 	return q
 }
 
-// Where hard-filters a field to the given values: a file must have one of
+// Where hard-filters a parameter to the given values: a file must have one of
 // them, and a center that serves none of them is not asked. Calls for
-// different fields combine; a second call for the same field replaces the
+// different parameters combine; a second call for the same one replaces the
 // first.
 //
-//	.Where("TTT", "FIN").Where("SMP", "05M", "15M")
-func (q Query) Where(field string, values ...string) Query {
+// The parameter and its values may be given by the catalog's codes or by the
+// readable names the catalog declares for them, in any case; see
+// catalog.ParameterRegistry.Resolve. A name or value the catalog does not
+// have is reported when the query is run.
+//
+//	.Where("prodquality", "final").Where("SMP", "05M", "15M")   // prodquality is TTT
+func (q Query) Where(name string, values ...string) Query {
+	field, codes, ok := q.resolve(name, values)
+	if !ok {
+		return q
+	}
 	q.where = maps.Clone(q.where)
 	if q.where == nil {
 		q.where = map[string][]string{}
 	}
-	q.where[field] = slices.Clone(values)
+	q.where[field] = codes
 	return q
+}
+
+// resolve names a parameter and its values as the catalog does. On a mistake
+// it records the first one in q.err and reports false.
+func (q *Query) resolve(name string, values []string) (string, []string, bool) {
+	if q.app == nil {
+		return "", nil, false // reported when the query is run
+	}
+	field, codes, err := q.app.cat.Parameters().Resolve(name, values...)
+	if err != nil {
+		if q.err == nil {
+			q.err = fmt.Errorf("app: %w", err)
+		}
+		return "", nil, false
+	}
+	return field, codes, true
 }
 
 // Sources restricts the search to these centers, by ID. With none, every
@@ -122,11 +128,16 @@ func (q Query) Variants(variants ...string) Query {
 
 // Prefer ranks results by a field without excluding any: files whose value
 // comes earlier in order sort first, and files with a value not in order sort
-// last. Calls accumulate, and an earlier call outranks a later one.
+// last. Calls accumulate, and an earlier call outranks a later one. The
+// parameter and values are named as for Where.
 //
 //	.Prefer("TTT", "FIN", "RAP", "ULT").Prefer("AAA", "COD", "GFZ")
-func (q Query) Prefer(field string, order ...string) Query {
-	q.prefs = append(slices.Clone(q.prefs), search.Preference{Field: field, Order: slices.Clone(order)})
+func (q Query) Prefer(name string, order ...string) Query {
+	field, codes, ok := q.resolve(name, order)
+	if !ok {
+		return q
+	}
+	q.prefs = append(slices.Clone(q.prefs), search.Preference{Field: field, Order: codes})
 	return q
 }
 
@@ -213,7 +224,7 @@ func (q Query) requests() ([]query.Query, error) {
 		return nil, errors.New("app: no product: call ForProduct before Search")
 	}
 	if q.start.IsZero() {
-		return nil, errors.New("app: no date: call On(query.Date(...)) or OnRange before Search")
+		return nil, errors.New("app: no date: call On or OnRange before Search")
 	}
 	if q.end.Before(q.start) {
 		return nil, fmt.Errorf("app: range start %s is after its end %s",
@@ -238,7 +249,8 @@ func (q Query) requests() ([]query.Query, error) {
 }
 
 // Search runs the query and returns what it found, best first, beside any
-// directories that could not be listed. Pass LocalOnly or RemoteOnly to look
+// directories that could not be listed. It waits for every server, so a slow
+// or unreachable one costs its timeout. Pass LocalOnly or RemoteOnly to look
 // in one place only:
 //
 //	report, err := q.Search(ctx)                // local cache, then servers
@@ -248,7 +260,8 @@ func (q Query) Search(ctx context.Context, scope ...Scope) (search.Report, error
 	if err != nil {
 		return search.Report{}, err
 	}
-	return q.app.finder.Find(ctx, targets, q.prefs)
+	// Not greedy: a search reports everything, so it waits for every server.
+	return q.app.finder.Find(ctx, targets, q.prefs, false)
 }
 
 // Download runs the query and fetches what it found into the App's local
