@@ -17,7 +17,7 @@ Package `search` takes the targets a query planned and finds them on the servers
 | `type Finder` | Runs searches. Safe for concurrent use. |
 | `func New(net Lister, o Options) *Finder` | Returns a Finder that lists through `net`. |
 | `(*Finder) Find(ctx context.Context, targets []query.SearchTarget, prefs []Preference, greedy bool) (Report, error)` | Looks for every target and returns what it found, ranked by `prefs`. With `greedy` false it waits for every server; with `greedy` true it stops waiting on servers that have never answered once any result is found. |
-| `type Lister` | What a Finder needs from the network: `List`, `Down` and `AnsweredSince`. `*network.Manager` is one. |
+| `type Lister` | What a Finder needs from the network: `List`, `Stat`, `Down` and `AnsweredSince`. `*network.Manager` is one. `Stat` is used only for a server that cannot list its directories (`catalog.Server.Unlisted`, spec key `listing: false`): the file is asked for by exact name, then with each compression suffix (`.gz`, `.Z`, `.bz2`, `.zip`), and the first that exists is the match. |
 | `type Options` | Tunes a Finder. `HedgeDelay` is how long to wait on a copy before also starting the next; zero means `DefaultHedgeDelay`, negative never hedges. |
 | `const DefaultHedgeDelay = 2 * time.Second` | How long a copy may go unanswered before the next copy in its set is started alongside it. |
 | `type Preference` | Ranks results by a field (`Field`, `Order`) without excluding any of them. `Position` is where a value falls in the order. |
@@ -26,6 +26,7 @@ Package `search` takes the targets a query planned and finds them on the servers
 | `type Result` | One file found: its product, source, server, directory, filename, size, field values and declared checksum. Methods: `Path`, `URI`, `Local`, `LocalPath`, `AnalysisCenter`, `Timeliness`. |
 | `type Failure` | A directory that could not be listed, and why. It is an `error`, and `errors.Is` finds causes such as `network.ErrServerDown` in it. |
 | `var ErrAbandoned` | The error of a copy that was not waited for: a result had already been found, and this copy's server had not yet answered. |
+| `var ErrUnlistable` | The failure of a copy on a server that cannot list its directories, for a file whose name the query leaves open (`SearchTarget.Name` is empty). It is reported like any other copy failure. |
 
 ## Package fetch
 
@@ -69,7 +70,7 @@ Package `resolve` makes a dependency complete for a date: it finds every product
 | `(*Resolver) ResolveRange(ctx context.Context, dep *specifications.Dependency, dates []time.Time, o Options) ([]Result, error)` | Resolves `dep` for each date and returns one `Result` per date, in order. |
 | `type Options` | Tunes one resolution: `Dir` (the local cache directory), `LocalOnly` (contact no server), `DryRun` (find everything, download nothing). |
 | `type Result` | The outcome for one dependency and one date: `Dependency`, `Date`, `Items`, `Bundles`. Methods: `Complete`, `Err`, `Path`, `Paths`. |
-| `type Item` | The outcome for one requirement: `Requirement`, `Status`, `Found`, `Fetch`, `Path`, `Err`. Methods: `OK`, `Source`, `URI`, `Values`, `Bytes`. |
+| `type Item` | The outcome for one requirement: `Requirement`, `Status`, `Found`, `Fetch`, `Path`, `Hash`, `Size`, `Err`. `Hash` is the file's `sha256:<hex>` digest as its provenance sidecar records it; the file is never read for it, and it is empty when there is no sidecar or the sidecar's size disagrees with the file. `Size` is the file's size, or -1 when there is no `Path`. Methods: `OK`, `Source`, `URI`, `Values`, `Bytes`. |
 | `type Status` | How a requirement was satisfied, or why it was not; see the table below. |
 | `type Bundle` | What one of a dependency's bundles resolved to: its `Name`, `Products`, the `Family` every member was taken from, and, when there is none, the `Closest` family and what it `Lacks`. |
 | `type Family` | One assignment of values to a bundle's coherence fields. Methods: `IsZero`, `Pin`, `String`, `Value`. |

@@ -1,6 +1,6 @@
 # ADR-0010: Timeouts are never retried; unreachable servers are remembered
 
-- **Status:** Accepted, 2026-11-02
+- **Status:** Accepted, 2026-11-02; refusals amended 2026-12-03
 - **Recorded in:** `docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md` (removed in b6f7be8; `git show cde495a:docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md`); `pkg/adapters/network` (`server.go`, `health.go`, `shared.go`, `ftp.go`)
 
 ## Context
@@ -36,3 +36,13 @@ run cost minutes, and retrying a server that timed out rarely helped.
   lapses or the health file is cleared; it is then reported unreachable or
   found at a lower-preference center.
 - Results distinguish `ErrMissing` from `ErrUnreachable`.
+
+## Amendment, 2026-12-03
+
+A refusal is treated like "not found": it is never retried and never counts
+against the server's health, since the server answered and the next attempt
+would send the same credentials. It is reported as `network.ErrDenied`: an
+HTTP 401 or 403, an FTP 530 on login, an SSH login refused, an SFTP
+permission error, an S3 permission error, or an HTTP redirect to another
+host that answers with a web page (a sign-in form). For an FTPS server tried
+in plain FTP first and then with TLS, only the TLS attempt's error decides.

@@ -77,7 +77,7 @@ named entries carry a `Pos` so later errors can cite a file and line.
 
 | Type | File | Kind | Key Fields |
 |---|---|---|---|
-| `Server` | `pkg/model/specifications/server.go` | struct | `ID`, `Name`, `Hostname`, `Protocol`, `Auth`, `MaxConns`, `Desc`, `Pos` |
+| `Server` | `pkg/model/specifications/server.go` | struct | `ID`, `Name`, `Hostname`, `Protocol`, `Auth`, `MaxConns`, `Listing *bool` (YAML `listing`), `Desc`, `Pos` |
 | `Pin` | `pkg/model/specifications/analysiscenter.go` | struct | `Name`, `Value`, `Pattern` — a value (or pattern) an offering has for a field |
 | `PathPattern` | `pkg/model/specifications/analysiscenter.go` | struct | `Pattern` — the `{pattern: ...}` wrapper for directories |
 | `CenterProduct` | `pkg/model/specifications/analysiscenter.go` | struct | `ID`, `ProductID`, `ServerID`, `Available`, `Versions`, `Pins []Pin`, `Directory`, `Checksum`, `Pos`; method `IsAvailable()` |
@@ -168,7 +168,7 @@ against the registries before it.
 | `Product` | `pkg/model/catalog/product.go` | struct, embeds `Format` | `ID()`, `Key()`, `Binding()`, `Description()`, `Filename()`, `Parameters()`, `Parameter(name)`, `Pattern(field)`, `Pins()` |
 | `Offering` | `pkg/model/catalog/center.go` | struct, embeds `Product` | `ID()`, `Center()`, `Server()`, `Directory()`, `Checksum()`, `Pinned()`, `Values(field)`, `Combinations()`, `Pattern(field)`, `Parameters()`, `Parameter(name)`, `Pos()` |
 | `Center` | `pkg/model/catalog/center.go` | struct (immutable) | `ID()`, `Name()`, `Description()`, `Website()`, `Servers()`, `Offerings()` |
-| `Server` | `pkg/model/catalog/server.go` | struct (plain value) | `ID`, `Name`, `Desc`, `Protocol`, `Host`, `Base`, `Query`, `User`, `Password`, `Auth`, `MaxConns`, `Pos`; method `URL()` |
+| `Server` | `pkg/model/catalog/server.go` | struct (plain value) | `ID`, `Name`, `Desc`, `Protocol`, `Host`, `Base`, `Query`, `User`, `Password`, `Auth`, `MaxConns`, `Unlisted`, `Pos`; method `URL()` |
 | `Protocol` | `pkg/model/catalog/server.go` | `uint8` enum | `ProtocolUnknown`, `FTP`, `FTPS`, `HTTP`, `HTTPS`, `SFTP`, `S3`, `File`; method `String()` |
 | `Layout` | `pkg/model/catalog/layout.go` | struct (immutable) | `Name()`, `Collections()`, `Home(productID)`, `Spec()` |
 | `Home` | `pkg/model/catalog/layout.go` | struct | `Layout`, `Collection`, `Directory`, `KeepCompressed`; methods `Dir(values)`, `Stored(filename)` — where one product is stored locally |
@@ -286,14 +286,19 @@ already fetched.
 | Type | File | Kind | Key Fields / Methods |
 |---|---|---|---|
 | `Manager` | `pkg/adapters/network/manager.go` | struct | `List(ctx, srv, dir, prefix)`, `Stat(ctx, srv, file)`, `Fetch(ctx, srv, file, w)`, `Down(srv)`, `AnsweredSince(srv, t)`, `Stats()`, `Close()` |
-| `Options` | `pkg/adapters/network/network.go` | struct | `DialTimeout`, `MetaTimeout`, `StallTimeout`, `MetaAttempts`, `TransferAttempts`, `BackoffBase`, `BackoffMax`, `HealthFile` |
+| `Options` | `pkg/adapters/network/network.go` | struct | `DialTimeout`, `MetaTimeout`, `StallTimeout`, `MetaAttempts`, `TransferAttempts`, `BackoffBase`, `BackoffMax`, `HealthFile`, `Credentials` |
 | `Entry` | `pkg/adapters/network/network.go` | struct | `Name`, `Size`, `IsDir`, `ModTime` — one item in a directory listing |
 | `ServerStats` | `pkg/adapters/network/manager.go` | struct | `Addr`, `Dials`, `DialFailures`, `Expired`, `Aborts`, `Listings`, `Retries`, `Stalls`, `Wait`, `Bytes`, `Down` |
 | `Rewinder` | `pkg/adapters/network/network.go` | interface | `io.Writer` plus `Rewind() error` — a transfer destination that can be reset, which is what lets `Fetch` retry |
+| `Credential` | `pkg/adapters/network/credentials.go` | struct | `User`, `Password`, `Token` — a login for one host; `Token` is sent as a bearer token and wins |
+| `Credentials` | `pkg/adapters/network/credentials.go` | `func(host string) (Credential, bool)` | The login for a host, named without its port. Consulted for HTTPS requests that carry none of their own, including redirects |
 
 | Name | File | Signature |
 |---|---|---|
 | `New` | `pkg/adapters/network/manager.go` | `(o Options) *Manager` |
+| `Static` | `pkg/adapters/network/credentials.go` | `(m map[string]Credential) Credentials` |
+| `Netrc` | `pkg/adapters/network/credentials.go` | `(path string) (Credentials, error)` — `machine` entries, and a `default` entry for every other host |
+| `DefaultNetrc` | `pkg/adapters/network/credentials.go` | `() (Credentials, error)` — `$NETRC`, else `~/.netrc`; no file gives nil and no error |
 
 The per-protocol backends, the per-server limiter and the FTP/SFTP connection
 pool are unexported.
@@ -306,7 +311,7 @@ renamed into place, and recorded in a sidecar file named `<file>_prov.json`.
 
 | Type | File | Kind | Key Fields / Methods |
 |---|---|---|---|
-| `Staged` | `pkg/adapters/provenance/provenance.go` | struct | `Write(p)`, `Rewind()`, `Commit(size, checksum, rec)`, `Discard()` — a file being written beside its destination |
+| `Staged` | `pkg/adapters/provenance/provenance.go` | struct | `Write(p)`, `Rewind()`, `Commit(size, checksum, rec)`, `Discard()` — a file being written beside its destination. It hashes bytes as they are written, so `Commit` does not read the file again |
 | `Record` | `pkg/adapters/provenance/provenance.go` | struct | `Product`, `URL` — what a sidecar says about where a file came from |
 | `State` | `pkg/adapters/provenance/provenance.go` | `int` enum | `Absent`, `Kept`, `Evicted`; method `String()` |
 
@@ -314,6 +319,7 @@ renamed into place, and recorded in a sidecar file named `<file>_prov.json`.
 |---|---|---|
 | `Stage` | `pkg/adapters/provenance/provenance.go` | `(dest string) (*Staged, error)` |
 | `Check` | `pkg/adapters/provenance/provenance.go` | `(path, checksum string) (State, error)` |
+| `Recorded` | `pkg/adapters/provenance/provenance.go` | `(path string) (hash string, size int64, ok bool)` — what the sidecar records, without reading the file; size is -1 when it records none |
 | `Expand` | `pkg/adapters/provenance/provenance.go` | `(archive, plain string, rec Record) error` — gunzips, staged |
 | `IsSidecar` | `pkg/adapters/provenance/provenance.go` | `(name string) bool` |
 | `SidecarSuffix` | `pkg/adapters/provenance/provenance.go` | `const "_prov.json"` |
@@ -351,7 +357,7 @@ each set stops at the first copy with a match.
 |---|---|---|---|
 | `Finder` | `pkg/services/search/search.go` | struct | `Find(ctx, targets, prefs, greedy)` |
 | `Options` | `pkg/services/search/search.go` | struct | `HedgeDelay` |
-| `Lister` | `pkg/services/search/search.go` | interface | `List(ctx, srv, dir, prefix)`, `Down(srv)`, `AnsweredSince(srv, t)` — what a `Finder` needs from the network |
+| `Lister` | `pkg/services/search/search.go` | interface | `List(ctx, srv, dir, prefix)`, `Stat(ctx, srv, file)`, `Down(srv)`, `AnsweredSince(srv, t)` — what a `Finder` needs from the network; `Stat` is used only for an unlisted server |
 | `Report` | `pkg/services/search/search.go` | struct | `Results []Result`, `Failures []Failure`, `Listed`; method `Absent()` |
 | `Result` | `pkg/services/search/search.go` | struct | `Target`, `Product`, `Source`, `Server`, `Dir`, `Filename`, `Size`, `Values`, `Checksum`; methods `URI()`, `Path()`, `Local()`, `LocalPath()`, `AnalysisCenter()`, `Timeliness()` |
 | `Failure` | `pkg/services/search/search.go` | struct, an `error` | `Source`, `Server`, `Dir`, `Err`; methods `Error()`, `Unwrap()` — a directory that could not be listed |
@@ -390,7 +396,7 @@ so resolving twice asks no server the second time.
 | `Resolver` | `pkg/services/resolve/resolve.go` | struct | `Resolve(ctx, dep, date, o)`, `ResolveRange(ctx, dep, dates, o)` |
 | `Options` | `pkg/services/resolve/resolve.go` | struct | `Dir`, `LocalOnly`, `DryRun` |
 | `Result` | `pkg/services/resolve/resolve.go` | struct | `Dependency`, `Date`, `Items []Item`, `Bundles []Bundle`; methods `Complete()`, `Err()`, `Path(product)`, `Paths()` |
-| `Item` | `pkg/services/resolve/resolve.go` | struct | `Requirement`, `Status`, `Found *search.Result`, `Fetch *fetch.Outcome`, `Path`, `Err`; methods `OK()`, `Source()`, `URI()`, `Values()`, `Bytes()` |
+| `Item` | `pkg/services/resolve/resolve.go` | struct | `Requirement`, `Status`, `Found *search.Result`, `Fetch *fetch.Outcome`, `Path`, `Hash`, `Size`, `Err`; methods `OK()`, `Source()`, `URI()`, `Values()`, `Bytes()`. `Hash` (`sha256:<hex>`) comes from the provenance sidecar, never from reading the file, and is empty when the sidecar's size disagrees with the file; `Size` is -1 when there is no `Path` |
 | `Status` | `pkg/services/resolve/resolve.go` | `string` enum | `Local`, `Fetched`, `Remote`, `Missing`, `Unreachable`, `Failed` |
 | `Bundle` | `pkg/services/resolve/resolve.go` | struct | `Name`, `Products`, `Family`, `Closest`, `Lacks` — what one of a dependency's bundles resolved to |
 | `Family` | `pkg/services/resolve/family.go` | struct | `Fields`, `Values`; methods `IsZero()`, `Value(field)`, `Pin(q)`, `String()` — one assignment of values to a bundle's coherence fields, such as `COD/FIN/OPS` |
@@ -522,12 +528,14 @@ Test for these with `errors.Is`.
 | Error | File | Meaning |
 |---|---|---|
 | `network.ErrNotFound` | `pkg/adapters/network/network.go` | The server says the path does not exist. Never retried |
+| `network.ErrDenied` | `pkg/adapters/network/network.go` | The server refused the credentials it was given, or asked for some: HTTP 401 or 403, FTP 530 on login, an SSH login refused, an SFTP or S3 permission error, or a redirect to another host that answers with a web page (a sign-in form). Never retried, and not held against the server's health |
 | `network.ErrUnsupported` | `pkg/adapters/network/network.go` | A protocol with no backend |
 | `network.ErrServerDown` | `pkg/adapters/network/network.go` | The server is being skipped because it failed to answer |
 | `network.ErrClosed` | `pkg/adapters/network/network.go` | Use of a `Manager` after `Close` |
 | `network.ErrTimeout` | `pkg/adapters/network/network.go` | A connection or metadata operation exceeded its deadline. Not retried |
 | `network.ErrStalled` | `pkg/adapters/network/network.go` | A transfer made no progress for `Options.StallTimeout` |
 | `search.ErrAbandoned` | `pkg/services/search/search.go` | A copy was not waited for: a result had already been found |
+| `search.ErrUnlistable` | `pkg/services/search/search.go` | A copy on a server declared `listing: false`, for a file whose name the query leaves open (`SearchTarget.Name` empty) |
 | `resolve.ErrNotLocal` | `pkg/services/resolve/resolve.go` | A requirement is not in local storage, from a resolution told to look nowhere else |
 | `resolve.ErrMissing` | `pkg/services/resolve/resolve.go` | Every server asked answered, and none had the file |
 | `resolve.ErrUnreachable` | `pkg/services/resolve/resolve.go` | Not found, and some servers could not be asked |

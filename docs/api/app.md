@@ -54,7 +54,7 @@ report, err := a.Query().
 |---|---|---|
 | `BaseDir` | `string` | The local cache directory. When set, a search looks there before asking any server, and `Download` and `Resolve` store what they fetch there. Empty means search only. |
 | `StagingBytes` | `int64` | Caps the total size of downloads in progress at once. Zero selects `fetch.DefaultStagingBytes`. |
-| `Network` | `network.Options` | Timeouts, retries and where server health is remembered between runs. |
+| `Network` | `network.Options` | Timeouts, retries, where server health is remembered between runs, and HTTPS credentials. When `Network.Credentials` is nil, `New` reads `network.DefaultNetrc()` (`$NETRC`, else `~/.netrc`); a malformed file makes `New` fail. |
 | `HedgeDelay` | `time.Duration` | How long a server may go unanswered before the next mirror is asked alongside it. Zero selects `search.DefaultHedgeDelay`; a negative value never hedges. |
 
 ### Query

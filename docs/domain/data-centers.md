@@ -63,7 +63,9 @@ are in parentheses and are skipped by the catalog.
 The two `ftps` servers use an `ftp://` hostname: the declared protocol wins,
 and FTPS here means FTP with explicit TLS. Credentials, where a server needs
 them, are written into the hostname URL, as GFZ's anonymous SFTP login is.
-`~/.netrc` is not read.
+HTTPS requests without them are sent the netrc entry (`$NETRC`, else
+`~/.netrc`) for the host they go to, including a host they are redirected to.
+FTP, FTPS and SFTP logins never read netrc.
 
 ---
 
@@ -118,7 +120,10 @@ real-time combination (TTT=`RTS`) archived daily. Broadcast navigation is under
 The server is declared `ftps` (explicit TLS) with `auth_required: false`:
 anonymous login with an email address. Its description notes that some
 products may require a NASA Earthdata login. The leap-second offering is
-marked `available: false`.
+marked `available: false`. No CDDIS HTTPS server is declared: Earthdata
+sign-in would need a netrc entry for `urs.earthdata.nasa.gov`, and without
+one its copies would fail with `network.ErrDenied` and turn "missing" results
+into "unreachable".
 
 ---
 
