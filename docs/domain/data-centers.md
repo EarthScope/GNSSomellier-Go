@@ -1,5 +1,3 @@
-<!-- Adapted from EarthScope/GNSSommelier docs/data-centers.md at 93bc5d8; checked against pkg/model/specifications and pkg/defaults/specs. -->
-
 # GNSS Data Center Catalog
 
 Every center and server in the built-in specifications. Each center is one

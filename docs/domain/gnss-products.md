@@ -1,5 +1,3 @@
-<!-- Copied unchanged from EarthScope/GNSSommelier docs/gnss-products.md at 93bc5d8. -->
-
 # GNSS PPP Product Reference
 
 This document covers naming conventions, file formats, and product types used

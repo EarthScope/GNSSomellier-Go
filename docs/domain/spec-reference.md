@@ -1,5 +1,3 @@
-<!-- Adapted from EarthScope/GNSSommelier docs/config-reference.md at 93bc5d8; checked against pkg/model/specifications and pkg/defaults/specs. -->
-
 # Spec Reference
 
 The catalog is driven entirely by YAML specifications. Adding an analysis

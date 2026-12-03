@@ -29,7 +29,7 @@ A few terms used throughout:
 
 The local cache is always a local directory. `app.New` rejects an `Options.BaseDir` that contains `://`. S3 is only a protocol for reading from a center.
 
-The source tree has no command-line program. The inbound boundary is the Go API in `pkg/app`, which the runnable programs under `examples/` and the two scripts under `dev/` (`dev/gipsyx_dependency.go`, `dev/pride_dependency.go`) call through `defaults.App`.
+The inbound boundary is the Go API in `pkg/app`, which the runnable programs under `examples/` and the two scripts under `dev/` (`dev/gipsyx_dependency.go`, `dev/pride_dependency.go`) call through `defaults.App`.
 
 ---
 
@@ -484,7 +484,7 @@ Standard user code should go through `App`, `Query` and `Resolution`. `Search` w
 | `defaults.SpecsEnv` | The environment variable `GNSSOMMELIER_SPECS`. When set, `defaults.App` uses the specs in that directory in place of the built-in ones, and adds no dependencies |
 | `specs.FS` (`pkg/defaults/specs`) | The embedded YAML tree: `meta/`, `query/`, `formats/`, `products/`, `centers/`, `cache/`, `dependencies/`. Data only |
 
-There is no user configuration file. Configuration is `app.Options`, the specs, and the one environment variable above.
+Configuration is `app.Options`, the specs, and the one environment variable above.
 
 ### Key Rule
 

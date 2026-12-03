@@ -41,7 +41,7 @@ Tuning values with a single owner stay with that owner and are not repeated here
 - **Source:** `pkg/defaults/specs`
 - **Full reference:** `go doc -all ./pkg/defaults/specs`
 
-Package `specs` holds the YAML specifications the catalog is built from, embedded so a compiled program needs nothing on disk. The package's doc comment records that most files are a vendored copy of `gpm-specs`, the Python project's spec data. The files with `gipsyx` in their name, the `query/` folder (readable names for parameters) and the `dependencies/` folder are this module's own. `catalog.Sources.AddTreeFS` reads every folder except `dependencies/`, which is not part of a catalog; `defaults.Dependencies` reads that one. The package is data: it imports nothing beyond `embed`.
+Package `specs` holds the YAML specifications the catalog is built from, embedded so a compiled program needs nothing on disk. The package's doc comment records that most files are a vendored copy of the upstream `gpm-specs` spec data. The files with `gipsyx` in their name, the `query/` folder (readable names for parameters) and the `dependencies/` folder are this module's own. `catalog.Sources.AddTreeFS` reads every folder except `dependencies/`, which is not part of a catalog; `defaults.Dependencies` reads that one. The package is data: it imports nothing beyond `embed`.
 
 | Name | Description |
 |---|---|

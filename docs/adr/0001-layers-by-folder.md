@@ -5,7 +5,7 @@
 
 ## Context
 
-The port moved from a root package with many internal packages into `pkg/`.
+The code moved from a root package with many internal packages into `pkg/`.
 Readers and callers needed to know where a concern lives, and which package
 may import which. Without that, I/O creeps into the domain model and policy
 creeps into the wiring.

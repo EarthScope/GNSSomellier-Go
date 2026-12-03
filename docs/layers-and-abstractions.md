@@ -14,7 +14,6 @@ Status: as built, 2026-12-02 (uncommitted). It replaces the earlier proposal, mo
 ## 2. Layers
 
 ```
-rank 5  Interface      cmd/gnssommelier
 rank 4  Defaults       pkg/defaults        (the built-in catalog, an App over it, the default health file)
 rank 3  Composition    pkg/app             (App, fluent Query and Resolution)
 rank 2  Services       pkg/services/       search   fetch   resolve
@@ -136,5 +135,4 @@ outcomes, _, _ := q.Download(ctx)
 - **RINEX.** No remote center offers RINEX products yet, and stations and sessions have no named parameters.
 - **Direct fetch.** `SearchTarget.Name` gives the file's name when every field is bound (the file is that name, or that name plus a compression suffix). Only a server declared `listing: false` uses it: the search asks for that name instead of listing. Every other server is still listed.
 - **Credentials.** FTP, FTPS and SFTP servers are anonymous unless their hostname URL carries a user and password. HTTPS requests without one are sent the netrc entry for the host they go to (`app.New` reads `$NETRC` or `~/.netrc`); there is no netrc for the other protocols, and no other credentials file.
-- **The Python client.** The fluent surface mirrors `ProductQuery`, but `Sources` takes center IDs only, and the JSON shapes the CLI prints are not fixed jointly.
 - **Tests.** Every package has tests that need no network; live checks against the real servers are the scripts in `dev/` ([ADR-0015](adr/0015-tests-need-no-network.md)).

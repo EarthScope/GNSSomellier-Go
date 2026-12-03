@@ -98,7 +98,3 @@ A `Resolution` makes a dependency complete for a date. Like `Query`, it is a val
 | `Step(step time.Duration) Resolution` | The interval between the dates of an `OnRange`. The default is one day. |
 | `Resolve(ctx context.Context, o resolve.Options) (resolve.Result, error)` | Makes the dependency complete for the date given to `On`. The error is nil only when every required product is satisfied. |
 | `ResolveRange(ctx context.Context, o resolve.Options) ([]resolve.Result, error)` | Makes the dependency complete for every date, returning one `Result` per date in date order. |
-
-## Command-line interface
-
-The Python project documents a `gpm-cli` package here. This module has no command-line tool in its source tree: there is no `cmd/` directory. The runnable programs are the examples under `examples/` and the two development scripts under `dev/` (`gipsyx_dependency.go`, `pride_dependency.go`), all of which call the packages listed on these pages.

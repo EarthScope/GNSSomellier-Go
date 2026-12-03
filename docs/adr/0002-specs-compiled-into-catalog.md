@@ -38,8 +38,8 @@ and compiled result.
 
 - "The compiled catalog is the program": planning, searching and fetching
   take compiled values and do no compiling of their own.
-- Strict decoding rejects keys the Go port does not implement, such as
-  Python's `refresh_on_force`, instead of silently resolving a different spec.
+- Strict decoding rejects keys this module does not implement, such as
+  `refresh_on_force`, instead of silently resolving a different spec.
 - Re-syncing from upstream replaces the files, so local changes must be
   re-applied. The sync script and the list of local changes were removed in
   b6f7be8; both are still at `cde495a` (`scripts/sync-specs.sh`,
