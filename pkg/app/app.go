@@ -46,8 +46,10 @@ type Options struct {
 	// StagingBytes caps the total size of downloads in progress at once.
 	// Zero selects fetch.DefaultStagingBytes.
 	StagingBytes int64
-	// Network configures timeouts, retries and where server health is
-	// remembered between runs.
+	// Network configures timeouts, retries, where server health is
+	// remembered between runs, and credentials. When Network.Credentials is
+	// nil, New reads them from the netrc file ($NETRC, else ~/.netrc), as curl
+	// does; see network.DefaultNetrc.
 	Network network.Options
 	// HedgeDelay is how long a server may go unanswered before the next
 	// mirror is asked alongside it. Zero selects search.DefaultHedgeDelay; a
@@ -84,6 +86,13 @@ func New(cat *catalog.Catalog, o Options) (*App, error) {
 		if baseDir, err = filepath.Abs(o.BaseDir); err != nil {
 			return nil, err
 		}
+	}
+	if o.Network.Credentials == nil {
+		creds, err := network.DefaultNetrc()
+		if err != nil {
+			return nil, fmt.Errorf("app: %w", err)
+		}
+		o.Network.Credentials = creds
 	}
 	net := network.New(o.Network)
 	a := &App{

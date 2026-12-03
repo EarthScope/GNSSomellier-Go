@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"net"
+	"net/http"
 	"net/textproto"
 	"strings"
 	"sync/atomic"
@@ -77,9 +78,9 @@ type server struct {
 	stats    counters
 }
 
-func newServer(srv catalog.Server, key string, o Options, h *health) (*server, error) {
+func newServer(srv catalog.Server, key string, o Options, h *health, hc *http.Client) (*server, error) {
 	s := &server{key: key, opts: o, lim: newLimiter(limitOf(srv))}
-	be, err := newBackend(srv, o, s)
+	be, err := newBackend(srv, o, s, hc)
 	if err != nil {
 		return nil, err
 	}
@@ -103,12 +104,12 @@ func limitOf(srv catalog.Server) int {
 	return srv.MaxConns
 }
 
-func newBackend(srv catalog.Server, o Options, s *server) (backend, error) {
+func newBackend(srv catalog.Server, o Options, s *server, hc *http.Client) (backend, error) {
 	switch srv.Protocol {
 	case catalog.FTP, catalog.FTPS:
 		return newFTPBackend(srv, o, s)
 	case catalog.HTTP, catalog.HTTPS:
-		return newHTTPBackend(srv, s), nil
+		return newHTTPBackend(srv, s, hc), nil
 	case catalog.File:
 		return fileBackend{root: srv.Base}, nil
 	case catalog.S3:
@@ -330,6 +331,7 @@ func (s *server) close() error {
 func permanent(err error) bool {
 	var le *localError
 	return errors.Is(err, ErrNotFound) ||
+		errors.Is(err, ErrDenied) ||
 		errors.Is(err, ErrUnsupported) ||
 		errors.Is(err, ErrServerDown) ||
 		errors.Is(err, ErrClosed) ||
@@ -358,7 +360,8 @@ func answered(err error) bool {
 	var te *textproto.Error
 	var se *statusError
 	var fe *sftp.StatusError
-	if errors.Is(err, ErrNotFound) || errors.As(err, &te) || errors.As(err, &se) || errors.As(err, &fe) {
+	if errors.Is(err, ErrNotFound) || errors.Is(err, ErrDenied) ||
+		errors.As(err, &te) || errors.As(err, &se) || errors.As(err, &fe) {
 		return true
 	}
 	switch gcerrors.Code(err) {

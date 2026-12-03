@@ -88,6 +88,10 @@ type Server struct {
 	// MaxConns is the most connections to hold open to the server at once. It
 	// is always at least 1.
 	MaxConns int
+	// Unlisted reports a server that cannot list its directories. A search
+	// asks it for a file by exact name, so only a filename with every field
+	// bound can be found on it.
+	Unlisted bool
 	// Pos is where the server is declared.
 	Pos specifications.Pos
 }
@@ -116,6 +120,7 @@ func compileServer(spec specifications.Server) (Server, Diagnostics, bool) {
 	srv := Server{
 		ID: spec.ID, Name: spec.Name, Desc: spec.Desc,
 		Auth: spec.Auth, MaxConns: spec.MaxConns, Pos: spec.Pos,
+		Unlisted: spec.Listing != nil && !*spec.Listing,
 	}
 
 	// A hostname may be a bare host, a URL, or for a File server a directory

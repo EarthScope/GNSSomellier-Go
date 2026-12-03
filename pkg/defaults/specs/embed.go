@@ -1,8 +1,9 @@
 // Package specs holds the YAML specifications the catalog is built from.
 //
 // Most files are a vendored copy of gpm-specs (the Python packages' spec
-// data), embedded so the binary needs nothing on disk. They are refreshed by
-// scripts/sync-specs.sh; SOURCE records the upstream commit they came from.
+// data), embedded so the binary needs nothing on disk. They were copied from
+// EarthScope/GNSS-PPP-ETL at commit 8758b874 by scripts/sync-specs.sh, which
+// was removed in b6f7be8.
 //
 // Some files are this implementation's own, and the sync leaves them alone:
 //

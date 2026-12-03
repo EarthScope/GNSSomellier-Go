@@ -21,8 +21,9 @@ For how the decisions fit together, read [the overview](../overview.md).
 | [0010](0010-server-health-and-retries.md) | Timeouts are never retried; unreachable servers are remembered | Accepted, 2026-11-02 |
 | [0011](0011-files-enter-local-storage-verified.md) | Files enter local storage only staged and verified; provenance owns trust | Accepted; provenance deepened 2026-12-03 |
 | [0012](0012-interfaces-need-two-adapters.md) | An interface is added only when a second adapter exists | Accepted, 2026-12-02; first application 2026-12-03 |
-| [0013](0013-dev-scripts-before-tests.md) | On feature branches, new behaviour is checked with dev scripts, not tests | Accepted |
+| [0013](0013-dev-scripts-before-tests.md) | On feature branches, new behaviour is checked with dev scripts, not tests | Superseded by [0015](0015-tests-need-no-network.md) |
 | [0014](0014-accepted-security-exposures.md) | Accepted exposures: SFTP host keys and credentials | Accepted |
+| [0015](0015-tests-need-no-network.md) | Every package is tested without a network; live checks stay as scripts | Accepted, 2026-12-03 |
 
 ## Writing a new record
 
@@ -35,4 +36,4 @@ Copy an existing record. Keep these parts:
 - **Alternatives considered**: only if any were.
 - **Consequences**: what follows from it, including the costs.
 
-Use the terms in [CONTEXT.md](../../CONTEXT.md).
+Use the terms in [CONTEXT.md](../domain/CONTEXT.md).

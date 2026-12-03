@@ -62,14 +62,6 @@ func nodeValue(m *yaml.Node, key string) *yaml.Node {
 	return v
 }
 
-// nodeLine returns the line of n, or 0 when n is nil.
-func nodeLine(n *yaml.Node) int {
-	if n == nil {
-		return 0
-	}
-	return n.Line
-}
-
 // keyLines maps each key of mapping m to the line its key sits on.
 func keyLines(m *yaml.Node) map[string]int {
 	out := map[string]int{}

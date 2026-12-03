@@ -1,7 +1,7 @@
 # ADR-0010: Timeouts are never retried; unreachable servers are remembered
 
 - **Status:** Accepted, 2026-11-02
-- **Recorded in:** `docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md`; `pkg/adapters/network` (`server.go`, `health.go`, `shared.go`, `ftp.go`)
+- **Recorded in:** `docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md` (removed in b6f7be8; `git show cde495a:docs/superpowers/specs/2026-11-02-mirror-ordered-discovery.md`); `pkg/adapters/network` (`server.go`, `health.go`, `shared.go`, `ftp.go`)
 
 ## Context
 

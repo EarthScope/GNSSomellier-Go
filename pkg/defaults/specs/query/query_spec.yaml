@@ -20,8 +20,8 @@
 #
 # This file is local to the Go implementation. Upstream's query_config.yaml
 # describes search axes for the same purpose (solution -> TTT, campaign ->
-# PPP, sampling -> SMP) but carries no readable values; scripts/sync-specs.sh
-# does not touch this directory.
+# PPP, sampling -> SMP) but carries no readable values; a sync from upstream
+# leaves this directory alone.
 
 # The physical host center (CDDIS, BKG, ...) is not a name here, because it is
 # not a parameter of the filename: it is the `id` of a center's config file. A

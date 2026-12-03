@@ -179,7 +179,7 @@ func TestLiveJPLGNSSFinal(t *testing.T) {
 	defer c.Close()
 	// The shared HTTP client keeps connections alive past Close; drop them so
 	// the package's goroutine-leak check passes.
-	defer sharedHTTPClient.CloseIdleConnections()
+	defer sharedTransport.CloseIdleConnections()
 	jpl := catalog.Server{Protocol: catalog.HTTPS, Host: "sideshow.jpl.nasa.gov", MaxConns: 2}
 	ctx, cancel := context.WithTimeout(t.Context(), 2*time.Minute)
 	defer cancel()

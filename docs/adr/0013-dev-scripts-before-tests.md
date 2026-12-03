@@ -1,7 +1,7 @@
 # ADR-0013: On feature branches, new behaviour is checked with dev scripts, not tests
 
-- **Status:** Accepted
-- **Recorded in:** `CLAUDE.md`
+- **Status:** Superseded by [ADR-0015](0015-tests-need-no-network.md), 2026-12-03
+- **Recorded in:** `CLAUDE.md` (removed in b6f7be8; `git show cde495a:CLAUDE.md`)
 
 ## Context
 

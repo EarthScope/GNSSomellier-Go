@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/http/cookiejar"
 	"net/url"
 	"strconv"
 	"strings"
@@ -12,6 +13,7 @@ import (
 
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
 	"golang.org/x/net/html"
+	"golang.org/x/net/publicsuffix"
 )
 
 // httpBackend lists and fetches over HTTP(S).
@@ -26,20 +28,59 @@ type httpBackend struct {
 	srv        *server
 }
 
-// sharedHTTPClient is reused across servers so that keep-alive connections are
-// shared. Each server's limiter already bounds concurrency, so the transport
-// limits here only need to be generous.
-var sharedHTTPClient = &http.Client{
-	Transport: &http.Transport{
-		MaxIdleConns:        64,
-		MaxIdleConnsPerHost: 8,
-		IdleConnTimeout:     90 * time.Second,
-	},
+// sharedTransport is reused across servers and Managers so that keep-alive
+// connections are shared. Each server's limiter already bounds concurrency, so
+// the limits here only need to be generous.
+var sharedTransport = &http.Transport{
+	Proxy:               http.ProxyFromEnvironment,
+	MaxIdleConns:        64,
+	MaxIdleConnsPerHost: 8,
+	IdleConnTimeout:     90 * time.Second,
 }
 
-func newHTTPBackend(srv catalog.Server, s *server) *httpBackend {
+// newHTTPClient returns the client one Manager uses for every HTTP server. It
+// keeps cookies, since a sign-in such as NASA Earthdata's ends in a session
+// cookie the archive checks on every later request, and it adds creds to
+// HTTPS requests that carry no credentials of their own.
+func newHTTPClient(creds Credentials) *http.Client {
+	// The public suffix list keeps a server from setting a cookie for a
+	// whole top-level domain. New fails only on bad options.
+	jar, _ := cookiejar.New(&cookiejar.Options{PublicSuffixList: publicsuffix.List})
+	return &http.Client{Transport: &authTransport{base: sharedTransport, creds: creds}, Jar: jar}
+}
+
+// authTransport adds a Credential to each HTTPS request that has no
+// Authorization header, looked up by the host the request goes to. Following
+// a redirect, net/http drops the header it set for the first host, so a
+// sign-in host such as urs.earthdata.nasa.gov gets its own credential and
+// never the archive's. Plain HTTP requests are sent as they are: a password
+// would cross the network readable.
+type authTransport struct {
+	base  http.RoundTripper
+	creds Credentials
+}
+
+func (t *authTransport) RoundTrip(req *http.Request) (*http.Response, error) {
+	if t.creds == nil || req.URL.Scheme != "https" || req.Header.Get("Authorization") != "" {
+		return t.base.RoundTrip(req)
+	}
+	c, ok := t.creds(req.URL.Hostname())
+	if !ok {
+		return t.base.RoundTrip(req)
+	}
+	req = req.Clone(req.Context())
+	switch {
+	case c.Token != "":
+		req.Header.Set("Authorization", "Bearer "+c.Token)
+	case c.User != "":
+		req.SetBasicAuth(c.User, c.Password)
+	}
+	return t.base.RoundTrip(req)
+}
+
+func newHTTPBackend(srv catalog.Server, s *server, client *http.Client) *httpBackend {
 	return &httpBackend{
-		client: sharedHTTPClient,
+		client: client,
 		root:   srv.Protocol.String() + "://" + srv.Host,
 		user:   srv.User, pass: srv.Password,
 		srv: s,
@@ -101,6 +142,8 @@ func (b *httpBackend) List(ctx context.Context, dir string) ([]Entry, error) {
 // index page carries that are not entries: parent directories, sort-order
 // links, absolute URLs to other hosts, and fragments.
 func hrefName(href string) (string, bool) {
+	// Some index pages, CDDIS's among them, pad a link target with spaces.
+	href = strings.TrimSpace(href)
 	if href == "" || strings.HasPrefix(href, "#") || strings.HasPrefix(href, "?") {
 		return "", false
 	}
@@ -137,6 +180,9 @@ func (b *httpBackend) Stat(ctx context.Context, file string) (Entry, error) {
 	defer resp.Body.Close()
 	b.srv.markAnswered()
 	if err := httpStatus(resp, target); err != nil {
+		return Entry{}, err
+	}
+	if err := signInPage(req, resp); err != nil {
 		return Entry{}, err
 	}
 	e := Entry{Name: base(file), Size: -1}
@@ -186,7 +232,28 @@ func (b *httpBackend) do(ctx context.Context, method, target string) (io.ReadClo
 		resp.Body.Close()
 		return nil, err
 	}
+	if err := signInPage(req, resp); err != nil {
+		resp.Body.Close()
+		return nil, err
+	}
 	return resp.Body, nil
+}
+
+// signInPage reports a response that is a sign-in form rather than what was
+// asked for: the server redirected to another host, which answered with a web
+// page. Earthdata does this when no credential is configured for its host,
+// with status 200, so without this check its form would be read as a
+// directory listing or saved as a product.
+func signInPage(req *http.Request, resp *http.Response) error {
+	if resp.Request == nil || resp.Request.URL.Host == req.URL.Host {
+		return nil
+	}
+	if !strings.HasPrefix(resp.Header.Get("Content-Type"), "text/html") {
+		// A redirect to a download host serving the file itself.
+		return nil
+	}
+	return fmt.Errorf("%s: redirected to %s, which answered with a web page (a sign-in form?): %w",
+		req.URL.Redacted(), resp.Request.URL.Host, ErrDenied)
 }
 
 // statusError is an HTTP response with a failure status. The server answered,
@@ -206,6 +273,8 @@ func httpStatus(resp *http.Response, target string) error {
 		return nil
 	case resp.StatusCode == http.StatusNotFound || resp.StatusCode == http.StatusGone:
 		return fmt.Errorf("%s: %w", target, ErrNotFound)
+	case resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden:
+		return fmt.Errorf("%s: http %s: %w", target, resp.Status, ErrDenied)
 	default:
 		return &statusError{target: target, status: resp.Status}
 	}

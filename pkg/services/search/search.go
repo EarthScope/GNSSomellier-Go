@@ -47,6 +47,7 @@ import (
 	"github.com/EarthScope/GNSSomellier-Go/pkg/adapters/provenance"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/catalog"
 	"github.com/EarthScope/GNSSomellier-Go/pkg/model/query"
+	"github.com/EarthScope/GNSSomellier-Go/pkg/model/template"
 )
 
 // Result is one file found.
@@ -170,6 +171,10 @@ type Lister interface {
 	// (an empty prefix lists everything). A directory that does not exist is
 	// an error wrapping network.ErrNotFound.
 	List(ctx context.Context, srv catalog.Server, dir, prefix string) ([]network.Entry, error)
+	// Stat returns one file's entry, for a server that cannot list its
+	// directories (catalog.Server.Unlisted). A file that does not exist is an
+	// error wrapping network.ErrNotFound.
+	Stat(ctx context.Context, srv catalog.Server, file string) (network.Entry, error)
 	// Down reports whether srv is not worth asking: a copy on it is skipped,
 	// with a failure wrapping network.ErrServerDown.
 	Down(srv catalog.Server) bool
@@ -415,9 +420,26 @@ type copyOutcome struct {
 	failure *Failure
 }
 
-// tryCopy lists one copy's directory and matches its pattern against it.
+// ErrUnlistable is the failure of a copy on a server that cannot list its
+// directories, for a file whose name the query leaves open: there is no exact
+// name to ask the server for. Binding the open fields (see
+// query.SearchTarget.Name) lets the copy be looked for.
+var ErrUnlistable = errors.New("server cannot list directories, and the filename is not fully determined")
+
+// tryCopy lists one copy's directory and matches its pattern against it. On a
+// server that cannot list, it asks for the file by name instead.
 func tryCopy(ctx context.Context, t *query.SearchTarget, ls *listings) copyOutcome {
-	entries, err := ls.list(ctx, t)
+	var entries []network.Entry
+	var err error
+	if t.Server.Unlisted {
+		if t.Name == "" {
+			fl := failure(t, ErrUnlistable)
+			return copyOutcome{failure: &fl}
+		}
+		entries, err = ls.probe(ctx, t)
+	} else {
+		entries, err = ls.list(ctx, t)
+	}
 	if err != nil {
 		// An absent directory is a normal negative result for a date a
 		// center has not published; anything else is a real failure.
@@ -493,21 +515,64 @@ func (ls *listings) resultFound() {
 }
 
 func (ls *listings) list(ctx context.Context, t *query.SearchTarget) ([]network.Entry, error) {
+	var entries []network.Entry
+	err := ls.run(ctx, t, func(ctx context.Context) error {
+		var err error
+		entries, err = ls.net.List(ctx, t.Server, t.Dir, t.Prefix)
+		return err
+	})
+	if err == nil {
+		ls.mu.Lock()
+		ls.listedDirs[listingKey(t.Server, t.Dir)] = true
+		ls.mu.Unlock()
+	}
+	return entries, err
+}
+
+// probe asks a server that cannot list for the file t names, as the template
+// gives it and then with each compression suffix, and returns the first that
+// exists as a one-entry listing. A file under none of those names is
+// ErrNotFound, the same negative result an empty listing would give.
+func (ls *listings) probe(ctx context.Context, t *query.SearchTarget) ([]network.Entry, error) {
+	var entries []network.Entry
+	err := ls.run(ctx, t, func(ctx context.Context) error {
+		dir := strings.Trim(t.Dir, "/")
+		for _, suffix := range append([]string{""}, template.CompressionSuffixes...) {
+			name := t.Name + suffix
+			e, err := ls.net.Stat(ctx, t.Server, dir+"/"+name)
+			switch {
+			case err == nil:
+				e.Name = name
+				entries = []network.Entry{e}
+				return nil
+			case !errors.Is(err, network.ErrNotFound):
+				return err
+			}
+		}
+		return fmt.Errorf("%s/%s: %w", dir, t.Name, network.ErrNotFound)
+	})
+	return entries, err
+}
+
+// run runs one request to t's server, so that it can be abandoned: refused
+// outright once something is found if the server has never answered, and
+// cancelled if something is found while it runs.
+func (ls *listings) run(ctx context.Context, t *query.SearchTarget, op func(context.Context) error) error {
 	ls.mu.Lock()
 	if ls.found && !ls.answered(t.Server) {
 		// Something is already found: don't start waiting on a server that
 		// has not answered.
 		ls.mu.Unlock()
-		return nil, ErrAbandoned
+		return ErrAbandoned
 	}
-	// Each listing gets its own ctx, so it can be abandoned alone. It still
+	// Each request gets its own ctx, so it can be abandoned alone. It still
 	// ends with the Find's ctx.
 	lctx, cancel := context.WithCancelCause(ctx)
 	r := &runningListing{srv: t.Server, cancel: cancel}
 	ls.running[r] = struct{}{}
 	ls.mu.Unlock()
 
-	entries, err := ls.net.List(lctx, t.Server, t.Dir, t.Prefix)
+	err := op(lctx)
 	if errors.Is(context.Cause(lctx), ErrAbandoned) {
 		err = ErrAbandoned
 	}
@@ -515,11 +580,8 @@ func (ls *listings) list(ctx context.Context, t *query.SearchTarget) ([]network.
 
 	ls.mu.Lock()
 	delete(ls.running, r)
-	if err == nil {
-		ls.listedDirs[listingKey(t.Server, t.Dir)] = true
-	}
 	ls.mu.Unlock()
-	return entries, err
+	return err
 }
 
 // listed counts the unique directories successfully listed.
