@@ -123,6 +123,9 @@ func (r *Resolver) constraints(c map[string]specifications.StrList) (map[string]
 		if err != nil {
 			return nil, fmt.Errorf("constraint: %w", err)
 		}
+		if _, exists := out[field]; exists {
+			return nil, fmt.Errorf("constraint: parameter %s specified more than once", field)
+		}
 		out[field] = codes
 	}
 	return out, nil
