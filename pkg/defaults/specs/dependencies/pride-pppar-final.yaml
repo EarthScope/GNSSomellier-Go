@@ -1,0 +1,74 @@
+# PRIDE-PPPAR, final products only.
+#
+# After pride_pppar_final.yaml in the Python pride-ppp package: the same
+# products as pride-pppar, with every precise product limited to final
+# solutions. Use it to reprocess past days.
+name: pride-pppar-final
+description: >
+  PRIDE-PPPAR kinematic PPP-AR processing with final products only.
+package: PRIDE
+task: PPP
+
+preferences:
+  - parameter: TTT
+    sorting: [FIN]
+    description: Only final solutions.
+  - parameter: AAA
+    sorting: [WUM, COD, GFZ, ESA]
+    description: Prefer Wuhan, then CODE, GFZ, ESA.
+
+bundles:
+  - name: precise-products
+    members: [ORBIT, CLOCK, ERP, BIA, ATTOBX]
+    coherence: [AAA, TTT, PPP]
+
+dependencies:
+  - spec: ORBIT
+    constraints: {TTT: FIN}
+    required: true
+    description: Precise satellite orbits (SP3)
+
+  - spec: CLOCK
+    constraints: {TTT: FIN}
+    required: true
+    description: Precise satellite clocks (CLK)
+
+  - spec: ERP
+    constraints: {TTT: FIN}
+    required: true
+    description: Earth rotation parameters
+
+  - spec: BIA
+    constraints: {TTT: FIN}
+    required: true
+    description: Observable-specific signal biases
+
+  - spec: ATTOBX
+    constraints: {TTT: FIN}
+    required: true
+    description: Satellite attitude quaternions (OBX)
+
+  - spec: ATTATX
+    required: true
+    description: Antenna phase center corrections (ANTEX)
+
+  - spec: RNX3_BRDC
+    required: true
+    description: Broadcast navigation RINEX 3
+
+  - spec: LEAP_SEC
+    required: true
+    description: Leap second table
+
+  - spec: SAT_PARAMS
+    required: true
+    description: Satellite metadata parameters table
+
+# Not listed, though the Python pride-ppp package lists them:
+#
+#   - OROGRAPHY_1X1 and OROGRAPHY (VMF terrain grids). The cache layout has no
+#     home for the first and no center offers the second; see the TODO notes
+#     in centers/vmf_config.yaml and cache/cache_config.yaml.
+#   - FILE_NAME_TABLE, OCEAN_TIDE_FES2004, OCEAN_LOAD_GREEN, GPT3_GRID and
+#     OCEAN_LOAD_PROGRAM, static tables that ship with a PRIDE-PPPAR
+#     installation and are not products in this catalog.

@@ -1,0 +1,89 @@
+# PRIDE-PPPAR, real-time and ultra-rapid products only.
+#
+# For same-day processing, before rapid products exist. Every precise product
+# is limited to real-time (RTS) or ultra-rapid (ULT) solutions. Orbits and
+# clocks are required; the rest of the family is taken when its center
+# publishes it, since few do this early (no center offers attitude files
+# faster than rapid, and the IGS real-time combination has no ERP file).
+#
+# This one is not in the Python pride-ppp package.
+name: pride-pppar-realtime
+description: >
+  PRIDE-PPPAR kinematic PPP-AR processing with real-time or ultra-rapid
+  products only.
+package: PRIDE
+task: PPP
+
+preferences:
+  - parameter: CCC
+    sorting: [WRD, IGS, IGN, DLR]
+    description: >
+      For broadcast navigation, prefer BKG's rolling WRD file, then the daily
+      sources.
+  - parameter: TTT
+    sorting: [RTS, ULT]
+    description: Prefer real-time products, then ultra-rapid.
+  - parameter: AAA
+    sorting: [WUM, IGS, COD, GFZ, ESA]
+    description: >
+      Prefer Wuhan, whose real-time set is the fullest, then the IGS
+      real-time combination, then CODE, GFZ, ESA.
+
+# The version digit V is part of the family here. The IGS real-time
+# combination is published as two solutions, versions 2 and 3, and an orbit
+# from one must not be paired with a clock from the other.
+bundles:
+  - name: precise-products
+    members: [ORBIT, CLOCK, ERP, BIA, ATTOBX]
+    coherence: [AAA, TTT, PPP, V]
+
+dependencies:
+  - spec: ORBIT
+    constraints: {TTT: [RTS, ULT]}
+    required: true
+    description: Precise satellite orbits (SP3)
+
+  - spec: CLOCK
+    constraints: {TTT: [RTS, ULT]}
+    required: true
+    description: Precise satellite clocks (CLK)
+
+  - spec: ERP
+    constraints: {TTT: [RTS, ULT]}
+    required: false
+    description: Earth rotation parameters
+
+  - spec: BIA
+    constraints: {TTT: [RTS, ULT]}
+    required: false
+    description: Observable-specific signal biases
+
+  - spec: ATTOBX
+    constraints: {TTT: [RTS, ULT]}
+    required: false
+    description: Satellite attitude quaternions (OBX)
+
+  - spec: ATTATX
+    required: true
+    description: Antenna phase center corrections (ANTEX)
+
+  - spec: RNX3_BRDC
+    required: false
+    description: Broadcast navigation RINEX 3
+
+  - spec: LEAP_SEC
+    required: true
+    description: Leap second table
+
+  - spec: SAT_PARAMS
+    required: true
+    description: Satellite metadata parameters table
+
+# Not listed, though the Python pride-ppp package lists them:
+#
+#   - OROGRAPHY_1X1 and OROGRAPHY (VMF terrain grids). The cache layout has no
+#     home for the first and no center offers the second; see the TODO notes
+#     in centers/vmf_config.yaml and cache/cache_config.yaml.
+#   - FILE_NAME_TABLE, OCEAN_TIDE_FES2004, OCEAN_LOAD_GREEN, GPT3_GRID and
+#     OCEAN_LOAD_PROGRAM, static tables that ship with a PRIDE-PPPAR
+#     installation and are not products in this catalog.

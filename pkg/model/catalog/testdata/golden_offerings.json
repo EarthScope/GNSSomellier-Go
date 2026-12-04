@@ -1,0 +1,3473 @@
+[
+  {
+    "center": "BKG",
+    "offerings": [
+      {
+        "offering": "bkg_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP",
+            "ULT"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "JPL",
+            "ESA",
+            "CAS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "root_ftp/IGS/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_nav_wrd",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "CCC",
+          "D"
+        ],
+        "values": {
+          "CCC": [
+            "WRD"
+          ],
+          "D": [
+            "M"
+          ]
+        },
+        "directory": "root_ftp/IGS/BRDC/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "bkg_https"
+      },
+      {
+        "offering": "bkg_nav",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "CCC",
+          "D"
+        ],
+        "values": {
+          "CCC": [
+            "IGS"
+          ],
+          "D": [
+            "M"
+          ]
+        },
+        "directory": "root_ftp/IGS/BRDC/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "bkg_https"
+      }
+    ]
+  },
+  {
+    "center": "CAS",
+    "offerings": [
+      {
+        "offering": "cas_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "CAS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "product/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "cas_gipp_ftp"
+      },
+      {
+        "offering": "cas_gim_15min",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "CAS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "product/ionex/15min/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "cas_gipp_ftp"
+      },
+      {
+        "offering": "cas_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "CAS"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "product/dcb/mgex/",
+        "checksum": "",
+        "server": "cas_gipp_ftp"
+      }
+    ]
+  },
+  {
+    "center": "CDDIS",
+    "offerings": [
+      {
+        "offering": "cddis_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "GBM",
+            "WUM",
+            "WMC",
+            "COD",
+            "GFZ",
+            "ESA",
+            "JPL",
+            "GRG",
+            "SHA",
+            "CAS",
+            "EMR",
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_orbit_rts",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "RTS"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_orbit_ult",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD",
+            "EMR",
+            "ESA",
+            "GFZ",
+            "GRG",
+            "IGS",
+            "JGX",
+            "SIO",
+            "USN",
+            "WHU"
+          ],
+          "LEN": [
+            "02D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "GBM",
+            "WUM",
+            "WMC",
+            "COD",
+            "GFZ",
+            "ESA",
+            "JPL",
+            "GRG",
+            "SHA",
+            "CAS",
+            "EMR",
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_clock_rts",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "10S"
+          ],
+          "TTT": [
+            "RTS"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_clock_ult",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "LEN": [
+            "02D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ",
+            "ESA",
+            "WUM",
+            "GRG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_erp_ult",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD",
+            "EMR",
+            "ESA",
+            "GFZ",
+            "GRG",
+            "IGS",
+            "JGX",
+            "USN",
+            "WHU"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_bia",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ",
+            "GBM",
+            "ESA",
+            "WUM",
+            "WMC",
+            "GRG",
+            "SHA",
+            "CAS"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_bia_rts",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "RTS"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "MIT",
+            "EMR",
+            "JPL",
+            "GFZ",
+            "ESA",
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "JPL",
+            "ESA",
+            "CAS",
+            "WUM"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_attobx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC",
+            "COD",
+            "GRG",
+            "JPL",
+            "TUG"
+          ],
+          "PPP": [
+            "MGX",
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_trop",
+        "product": "TROP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/troposphere/zpd/{YYYY}/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      },
+      {
+        "offering": "cddis_nav",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "CCC",
+          "D"
+        ],
+        "values": {
+          "CCC": [
+            "IGS"
+          ],
+          "D": [
+            "E",
+            "M"
+          ]
+        },
+        "directory": "gnss/data/daily/{YYYY}/{DDD}/{YY}p/",
+        "checksum": "",
+        "server": "cddis_ftps"
+      }
+    ]
+  },
+  {
+    "center": "COD",
+    "offerings": [
+      {
+        "offering": "code_orbit_final",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_orbit_rapid",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "CODE/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_clock_final",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_clock_rapid",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "CODE/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_erp_final",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_erp_rapid",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "CODE/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_bias_final",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_bias_rapid",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "CODE/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_attitude_final",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_gim_final",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_gim_operational",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "RAP",
+            "PRD"
+          ]
+        },
+        "directory": "CODE/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      },
+      {
+        "offering": "code_trop",
+        "product": "TROP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "CODE/{YYYY}/",
+        "checksum": "",
+        "server": "code_s3"
+      }
+    ]
+  },
+  {
+    "center": "ESA",
+    "offerings": [
+      {
+        "offering": "esa_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      },
+      {
+        "offering": "esa_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      },
+      {
+        "offering": "esa_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      },
+      {
+        "offering": "esa_bia",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "CNT"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "CNT": [
+            "BIA"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      },
+      {
+        "offering": "esa_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      },
+      {
+        "offering": "esa_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "ESA"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "esa_ftp"
+      }
+    ]
+  },
+  {
+    "center": "EUREF",
+    "offerings": [
+      {
+        "offering": "euref_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "EPN"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "SNX"
+          ]
+        },
+        "directory": "pub/product/referenceframe/A{GPSWEEK}/",
+        "checksum": "",
+        "server": "euref_https"
+      }
+    ]
+  },
+  {
+    "center": "GFZ",
+    "offerings": [
+      {
+        "offering": "gfz_orbit_final",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "15M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "/gnss/products/final/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_orbit_rapid",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "/gnss/products/rapid/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_clock_final",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "/gnss/products/final/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_clock_rapid",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "/gnss/products/rapid/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_erp_final",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "LEN": [
+            "07D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "/gnss/products/final/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_erp_rapid",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "LEN"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "LEN": [
+            "01D"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "/gnss/products/rapid/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_trop",
+        "product": "TROP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "/gnss/products/final/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      },
+      {
+        "offering": "gfz_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "GFZ"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "/gnss/products/final/w{GPSWEEK}/",
+        "checksum": "",
+        "server": "gfz_sftp"
+      }
+    ]
+  },
+  {
+    "center": "GRGS",
+    "offerings": [
+      {
+        "offering": "grgs_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      },
+      {
+        "offering": "grgs_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      },
+      {
+        "offering": "grgs_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      },
+      {
+        "offering": "grgs_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      },
+      {
+        "offering": "grgs_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      },
+      {
+        "offering": "grgs_attobx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "30S"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "grgs_ftp"
+      }
+    ]
+  },
+  {
+    "center": "IGS",
+    "offerings": [
+      {
+        "offering": "igs_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_obx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "COD",
+            "GRG",
+            "JPL"
+          ],
+          "PPP": [
+            "MGX",
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/igs/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_trop",
+        "product": "TROP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/igs/products/troposphere/zpd/{YYYY}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_nav",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "CCC",
+          "D"
+        ],
+        "values": {
+          "CCC": [
+            "IGS"
+          ],
+          "D": [
+            "M"
+          ]
+        },
+        "directory": "pub/igs/data/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_atx",
+        "product": "ATTATX",
+        "binding": 0,
+        "pinned": [
+          "REFFRAME"
+        ],
+        "values": {
+          "REFFRAME": [
+            "igs20"
+          ]
+        },
+        "directory": "pub/station/general/",
+        "checksum": "",
+        "server": "igs_http"
+      },
+      {
+        "offering": "igs_atx",
+        "product": "ATTATX",
+        "binding": 1,
+        "pinned": [
+          "REFFRAME"
+        ],
+        "values": {
+          "REFFRAME": [
+            "igs20"
+          ]
+        },
+        "directory": "pub/station/general/",
+        "checksum": "",
+        "server": "igs_http"
+      },
+      {
+        "offering": "igs_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "JPL",
+            "ESA",
+            "CAS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/igs/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "ign_ftp"
+      },
+      {
+        "offering": "igs_atx_archive",
+        "product": "ATTATX",
+        "binding": 0,
+        "pinned": [
+          "REFFRAME"
+        ],
+        "values": {
+          "REFFRAME": [
+            "igs20"
+          ]
+        },
+        "directory": "pub/station/general/pcv_archive/",
+        "checksum": "",
+        "server": "igs_http"
+      },
+      {
+        "offering": "igs_atx_archive",
+        "product": "ATTATX",
+        "binding": 1,
+        "pinned": [
+          "REFFRAME"
+        ],
+        "values": {
+          "REFFRAME": [
+            "igs20"
+          ]
+        },
+        "directory": "pub/station/general/pcv_archive/",
+        "checksum": "",
+        "server": "igs_http"
+      }
+    ]
+  },
+  {
+    "center": "JPL",
+    "offerings": [
+      {
+        "offering": "jpl_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_trop",
+        "product": "TROP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/jpligsac/{GPSWEEK}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_meta_final",
+        "product": "JPL_GNSS_META",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_eo_final",
+        "product": "JPL_GNSS_EO",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_pcm_final",
+        "product": "JPL_GNSS_PCM",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_pos_final",
+        "product": "JPL_GNSS_POS",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_tdp_final",
+        "product": "JPL_GNSS_TDP",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_wlpb_final",
+        "product": "JPL_GNSS_WLPB",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Final/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_meta_rapid",
+        "product": "JPL_GNSS_META",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_eo_rapid",
+        "product": "JPL_GNSS_EO",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_pcm_rapid",
+        "product": "JPL_GNSS_PCM",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_pos_rapid",
+        "product": "JPL_GNSS_POS",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_tdp_rapid",
+        "product": "JPL_GNSS_TDP",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_wlpb_rapid",
+        "product": "JPL_GNSS_WLPB",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      },
+      {
+        "offering": "jpl_gnss_rapid_done",
+        "product": "JPL_GNSS_DONE",
+        "binding": 0,
+        "pinned": [
+          "TTT"
+        ],
+        "values": {
+          "TTT": [
+            "RAP"
+          ]
+        },
+        "directory": "pub/JPL_GNSS_Products/Rapid/{YYYY}/",
+        "checksum": "",
+        "server": "jpl_sideshow"
+      }
+    ]
+  },
+  {
+    "center": "KASI",
+    "offerings": [
+      {
+        "offering": "kasi_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "GBM",
+            "WUM",
+            "WMC",
+            "COD",
+            "GFZ",
+            "ESA",
+            "JPL",
+            "GRG",
+            "SHA",
+            "CAS",
+            "EMR",
+            "SIO",
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP",
+            "ULT"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "GBM",
+            "WUM",
+            "WMC",
+            "COD",
+            "GFZ",
+            "ESA",
+            "JPL",
+            "GRG",
+            "SHA",
+            "CAS",
+            "EMR",
+            "SIO"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ",
+            "ESA",
+            "WUM",
+            "GRG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_bia",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ",
+            "ESA",
+            "GRG",
+            "CAS"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_obx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "GFZ",
+            "ESA",
+            "GRG"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "SNX"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_ionex",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS",
+            "COD",
+            "JPL",
+            "ESA",
+            "CAS"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      },
+      {
+        "offering": "kasi_nav",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "IGS"
+          ],
+          "PPP": [
+            "OPS"
+          ]
+        },
+        "directory": "gnss/data/daily/{YYYY}/{DDD}/{YY}p/",
+        "checksum": "",
+        "server": "kasi_ftp"
+      }
+    ]
+  },
+  {
+    "center": "NGII",
+    "offerings": []
+  },
+  {
+    "center": "NRCan",
+    "offerings": [
+      {
+        "offering": "nrcan_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "EMR"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "nrcan_ftp"
+      },
+      {
+        "offering": "nrcan_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "EMR"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "nrcan_ftp"
+      },
+      {
+        "offering": "nrcan_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "EMR"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "nrcan_ftp"
+      },
+      {
+        "offering": "nrcan_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "EMR"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "nrcan_ftp"
+      },
+      {
+        "offering": "nrcan_sinex",
+        "product": "SINEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "EMR"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "nrcan_ftp"
+      }
+    ]
+  },
+  {
+    "center": "TUG",
+    "offerings": [
+      {
+        "offering": "tug_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "05M",
+            "15M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_mirror"
+      },
+      {
+        "offering": "tug_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "SMP": [
+            "30S",
+            "05M"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_mirror"
+      },
+      {
+        "offering": "tug_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_mirror"
+      },
+      {
+        "offering": "tug_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "TUG"
+          ],
+          "PPP": [
+            "OPS",
+            "MGX"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_mirror"
+      },
+      {
+        "offering": "tug_attobx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "TUG"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "gnss/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "cddis_mirror"
+      }
+    ]
+  },
+  {
+    "center": "VMF",
+    "offerings": [
+      {
+        "offering": "vmf_vmf1",
+        "product": "VMF",
+        "binding": 0,
+        "pinned": [
+          "PRODUCT",
+          "RESOLUTION",
+          "VMFHH"
+        ],
+        "values": {
+          "PRODUCT": [
+            "VMF1"
+          ],
+          "RESOLUTION": [
+            "2.5x2"
+          ],
+          "VMFHH": [
+            "H00",
+            "H06",
+            "H12",
+            "H18"
+          ]
+        },
+        "directory": "trop_products/GRID/2.5x2/VMF1/VMF1_OP/{YYYY}/",
+        "checksum": "",
+        "server": "vmf_https"
+      },
+      {
+        "offering": "vmf_vmf3_1x1",
+        "product": "VMF",
+        "binding": 0,
+        "pinned": [
+          "PRODUCT",
+          "RESOLUTION",
+          "VMFHH"
+        ],
+        "values": {
+          "PRODUCT": [
+            "VMF3"
+          ],
+          "RESOLUTION": [
+            "1x1"
+          ],
+          "VMFHH": [
+            "H00",
+            "H06",
+            "H12",
+            "H18"
+          ]
+        },
+        "directory": "trop_products/GRID/1x1/VMF3/VMF3_OP/{YYYY}/",
+        "checksum": "",
+        "server": "vmf_https"
+      },
+      {
+        "offering": "vmf_vmf3_5x5",
+        "product": "VMF",
+        "binding": 0,
+        "pinned": [
+          "PRODUCT",
+          "RESOLUTION",
+          "VMFHH"
+        ],
+        "values": {
+          "PRODUCT": [
+            "VMF3"
+          ],
+          "RESOLUTION": [
+            "5x5"
+          ],
+          "VMFHH": [
+            "H00",
+            "H06",
+            "H12",
+            "H18"
+          ]
+        },
+        "directory": "trop_products/GRID/5x5/VMF3/VMF3_OP/{YYYY}/",
+        "checksum": "",
+        "server": "vmf_https"
+      },
+      {
+        "offering": "vmf_orography_1x1",
+        "product": "OROGRAPHY_1X1",
+        "binding": 0,
+        "pinned": [
+          "RESOLUTION"
+        ],
+        "values": {
+          "RESOLUTION": [
+            "1x1"
+          ]
+        },
+        "directory": "station_coord_files",
+        "checksum": "",
+        "server": "vmf_https"
+      },
+      {
+        "offering": "vmf_orography_5x5",
+        "product": "OROGRAPHY_5X5",
+        "binding": 0,
+        "pinned": [
+          "RESOLUTION"
+        ],
+        "values": {
+          "RESOLUTION": [
+            "5x5"
+          ]
+        },
+        "directory": "station_coord_files",
+        "checksum": "",
+        "server": "vmf_https"
+      }
+    ]
+  },
+  {
+    "center": "WUM",
+    "offerings": [
+      {
+        "offering": "wuhan_orbit",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC"
+          ]
+        },
+        "directory": "pub/whu/phasebias/{YYYY}/orbit/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_orbit_weekly",
+        "product": "ORBIT",
+        "binding": 0,
+        "pinned": [
+          "AAA"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC"
+          ]
+        },
+        "directory": "pub/gps/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_clock_weekly",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "SMP": [
+            "30S"
+          ],
+          "TTT": [
+            "FIN"
+          ]
+        },
+        "directory": "pub/gps/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_erp_weekly",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/gps/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_bias_weekly",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/gps/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_obx_weekly",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "COD"
+          ],
+          "PPP": [
+            "MGX",
+            "OPS"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/gps/products/{GPSWEEK}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_clock",
+        "product": "CLOCK",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC"
+          ],
+          "PPP": [
+            "MGX",
+            "DEM"
+          ],
+          "SMP": [
+            "30S",
+            "05M",
+            "05S"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP",
+            "RTS"
+          ]
+        },
+        "directory": "pub/whu/phasebias/{YYYY}/clock/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_erp",
+        "product": "ERP",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM"
+          ],
+          "PPP": [
+            "MGX"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP",
+            "RTS"
+          ]
+        },
+        "directory": "pub/whu/phasebias/{YYYY}/orbit/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_bias",
+        "product": "BIA",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC"
+          ],
+          "PPP": [
+            "MGX",
+            "DEM"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP",
+            "RTS"
+          ]
+        },
+        "directory": "pub/whu/phasebias/{YYYY}/bias/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_obx",
+        "product": "ATTOBX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP"
+        ],
+        "values": {
+          "AAA": [
+            "WUM",
+            "WMC"
+          ],
+          "PPP": [
+            "MGX",
+            "DEM"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/whu/phasebias/{YYYY}/orbit/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_gim",
+        "product": "IONEX",
+        "binding": 0,
+        "pinned": [
+          "AAA",
+          "TTT",
+          "PPP",
+          "SMP"
+        ],
+        "values": {
+          "AAA": [
+            "COD",
+            "IGS",
+            "JPL"
+          ],
+          "PPP": [
+            "OPS"
+          ],
+          "SMP": [
+            "01H",
+            "02H"
+          ],
+          "TTT": [
+            "FIN",
+            "RAP"
+          ]
+        },
+        "directory": "pub/gps/products/ionex/{YYYY}/{DDD}/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_nav",
+        "product": "RNX3_BRDC",
+        "binding": 0,
+        "pinned": [
+          "CCC",
+          "D"
+        ],
+        "values": {
+          "CCC": [
+            "IGS"
+          ],
+          "D": [
+            "E",
+            "M"
+          ]
+        },
+        "directory": "pub/gps/data/daily/{YYYY}/{DDD}/{YY}p/",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_leap_seconds",
+        "product": "LEAP_SEC",
+        "binding": 0,
+        "pinned": [],
+        "values": {},
+        "directory": "pub/whu/phasebias/table",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      },
+      {
+        "offering": "wuhan_sat_parameters",
+        "product": "SAT_PARAMS",
+        "binding": 0,
+        "pinned": [],
+        "values": {},
+        "directory": "pub/whu/phasebias/table",
+        "checksum": "",
+        "server": "wuhan_ftp"
+      }
+    ]
+  }
+]

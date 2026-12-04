@@ -1,0 +1,50 @@
+# Query names
+# ===========
+#
+# Readable names for the catalog's parameters and their values, for use
+# wherever a person names a parameter: a query's filters and preferences, a
+# dependency's constraints, the command's -where and -prefer flags.
+#
+#   -where prodquality=FINAL    is        -where TTT=FIN
+#
+# Each entry binds one readable name to one parameter declared in
+# meta/meta_spec.yaml:
+#
+#   field    the parameter the name stands for (required)
+#   values   readable names for some of the parameter's values (optional);
+#            any code that fits the parameter's pattern is accepted as well
+#
+# Names and readable values are matched in any case. A name may not be the
+# same as a parameter's own name, and a parameter computed from the date
+# (YYYY, DDD, ...) cannot be given one.
+#
+# This file is local to the Go implementation. Upstream's query_config.yaml
+# describes search axes for the same purpose (solution -> TTT, campaign ->
+# PPP, sampling -> SMP) but carries no readable values; a sync from upstream
+# leaves this directory alone.
+
+# The physical host center (CDDIS, BKG, ...) is not a name here, because it is
+# not a parameter of the filename: it is the `id` of a center's config file. A
+# query chooses it with Sources("CDDIS"), or -center CDDIS.
+
+names:
+
+  prodquality:
+    field: TTT
+    description: Solution quality, by latency tier
+    values:
+      FINAL: FIN      # highest quality, about two weeks behind
+      RAPID: RAP      # next day
+      ULTRA: ULT      # ultra-rapid, hours behind
+
+  agency:
+    field: CCC
+    description: The agency/country providing the data, i.e. IGS or USA
+
+  analysiscenter:
+    field: AAA
+    description: The analysis center responsible for the data
+
+  station:
+    field: SSSS
+    description: The station code of the data

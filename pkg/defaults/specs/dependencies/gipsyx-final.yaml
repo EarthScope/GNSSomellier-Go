@@ -1,0 +1,19 @@
+# GipsyX FIN products for one day, from JPL's GNSS product tree.
+name: gipsyx-final
+description: JPL GipsyX FIN products (Final) for one day.
+package: GIPSYX
+task: PPP
+
+dependencies:
+  - spec: JPL_GNSS_META
+    constraints: {TTT: FIN}
+  - spec: JPL_GNSS_EO
+    constraints: {TTT: FIN}
+  - spec: JPL_GNSS_PCM
+    constraints: {TTT: FIN}
+  - spec: JPL_GNSS_POS
+    constraints: {TTT: FIN}
+  - spec: JPL_GNSS_TDP
+    constraints: {TTT: FIN}
+  - spec: JPL_GNSS_WLPB
+    constraints: {TTT: FIN}
